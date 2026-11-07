@@ -642,7 +642,7 @@ final class WorkflowPanel extends JPanel {
         }
         Map<String, Object> reference = new LinkedHashMap<>();
         reference.put("$output", source.id() + "." + port.id());
-        if (port.cardinality() == io.opentools.api.tool.Cardinality.MULTIPLE
+        if (port.cardinality().allowsMultiple()
                 && parameter.type() != ParameterType.FILES) {
             reference.put("index", 0);
         }

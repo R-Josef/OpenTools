@@ -32,7 +32,9 @@ public record ToolDescriptor(
         List<OutputPort> outputs
 ) {
     /**
-     * Creates a descriptor with the default single {@code out} output port.
+     * Creates a descriptor with a fallback {@code out} port for tools that do not
+     * declare outputs. The fallback accepts zero or one artifact; plugins that
+     * can produce multiple files should declare their named output ports.
      *
      * @param id stable tool identifier
      * @param name fallback display name
@@ -88,7 +90,7 @@ public record ToolDescriptor(
                         OutputArtifact.DEFAULT_PORT,
                         "Output",
                         "application/octet-stream",
-                        Cardinality.OPTIONAL,
+                        Cardinality.OPTIONAL_SINGLE,
                         true
                 ))
                 : List.copyOf(outputs);

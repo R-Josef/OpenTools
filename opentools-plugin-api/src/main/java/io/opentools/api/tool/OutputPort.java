@@ -67,7 +67,19 @@ public record OutputPort(
      * @return output port
      */
     public static OutputPort optional(String id, String title, String mediaType) {
-        return new OutputPort(id, title, mediaType, Cardinality.OPTIONAL, false);
+        return new OutputPort(id, title, mediaType, Cardinality.OPTIONAL_SINGLE, false);
+    }
+
+    /**
+     * Declares a port that must produce one or more artifacts.
+     *
+     * @param id stable port identifier
+     * @param title display title
+     * @param mediaType MIME type
+     * @return output port
+     */
+    public static OutputPort multiple(String id, String title, String mediaType) {
+        return new OutputPort(id, title, mediaType, Cardinality.MULTIPLE, false);
     }
 
     /**
@@ -78,7 +90,7 @@ public record OutputPort(
      * @param mediaType MIME type
      * @return output port
      */
-    public static OutputPort multiple(String id, String title, String mediaType) {
-        return new OutputPort(id, title, mediaType, Cardinality.MULTIPLE, false);
+    public static OutputPort optionalMultiple(String id, String title, String mediaType) {
+        return new OutputPort(id, title, mediaType, Cardinality.OPTIONAL_MULTIPLE, false);
     }
 }

@@ -2,7 +2,6 @@ package io.opentools.ui;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.opentools.api.tool.Cardinality;
 import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ToolDescriptor;
@@ -691,7 +690,7 @@ final class WorkflowStepDialog {
             }
             indexPanel.setVisible(parameter.type() != ParameterType.FILES
                     && !portsForStep.isEmpty()
-                    && portsForStep.get(0).cardinality() == Cardinality.MULTIPLE);
+                    && portsForStep.get(0).cardinality().allowsMultiple());
         };
         steps.addActionListener(ignored -> refreshPorts.run());
         ports.addListSelectionListener(event -> {
@@ -701,7 +700,7 @@ final class WorkflowStepDialog {
             OutputPort port = ports.getSelectedValue();
             indexPanel.setVisible(port != null
                     && parameter.type() != ParameterType.FILES
-                    && port.cardinality() == Cardinality.MULTIPLE);
+                    && port.cardinality().allowsMultiple());
         });
         refreshPorts.run();
 
@@ -732,7 +731,7 @@ final class WorkflowStepDialog {
         Map<String, Object> reference = new LinkedHashMap<>();
         reference.put("$output", step.id() + "." + port.id());
         if (parameter.type() != ParameterType.FILES
-                && port.cardinality() == Cardinality.MULTIPLE) {
+                && port.cardinality().allowsMultiple()) {
             reference.put("index", ((Number) index.getValue()).intValue());
         }
         return reference;

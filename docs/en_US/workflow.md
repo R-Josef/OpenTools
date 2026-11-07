@@ -41,6 +41,19 @@ parameter with a structured JSON object; references are not string templates.
 | `{"$metric": "step.key"}` | Numeric or text value from the step result metrics |
 | `{"$runId": "step"}` | Run identifier of the referenced step |
 
+Every port also declares how many artifacts it may carry:
+
+| Cardinality | Allowed artifacts |
+| --- | --- |
+| `SINGLE` | exactly one |
+| `OPTIONAL_SINGLE` | zero or one |
+| `MULTIPLE` | one or more |
+| `OPTIONAL_MULTIPLE` | zero or more |
+
+A tool that does not declare outputs gets a fallback `out` port with
+`OPTIONAL_SINGLE` cardinality. Plugins that can produce multiple files should
+declare named ports; interactive tools declare no workflow output ports.
+
 Every reference adds an implicit dependency. `dependsOn` is only needed for
 ordering that has no data reference.
 

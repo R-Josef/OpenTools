@@ -46,6 +46,9 @@
 - Workflow runs are persisted under `workflow-runs/<runId>/` with a workflow
   snapshot and per-step results.
 - The editor is read-only while a workflow is running.
+- Output ports distinguish `SINGLE`, `OPTIONAL_SINGLE`, `MULTIPLE`, and
+  `OPTIONAL_MULTIPLE`. Tools that do not declare outputs receive a fallback
+  optional single `out` port.
 
 ### Changed
 

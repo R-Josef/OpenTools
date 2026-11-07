@@ -422,7 +422,7 @@ public final class ToolExecutionService implements AutoCloseable {
                     OutputArtifact.DEFAULT_PORT,
                     "Output",
                     "application/octet-stream",
-                    Cardinality.OPTIONAL,
+                    Cardinality.OPTIONAL_MULTIPLE,
                     true
             );
             for (OutputArtifact artifact : artifacts) {
@@ -455,7 +455,7 @@ public final class ToolExecutionService implements AutoCloseable {
         for (OutputPort port : descriptor.outputs()) {
             List<Map<String, Object>> values = grouped.getOrDefault(port.id(), List.of());
             if (values.isEmpty()) {
-                if (port.cardinality() == Cardinality.SINGLE) {
+                if (port.cardinality().requiresArtifact()) {
                     throw new OpenToolException(
                             "OUTPUT_PORT_MISSING",
                             "Tool did not produce its required output port: " + port.id(),
@@ -464,12 +464,13 @@ public final class ToolExecutionService implements AutoCloseable {
                 }
                 continue;
             }
-            if (values.size() > 1 && port.cardinality() != Cardinality.MULTIPLE) {
+            if (values.size() > 1 && !port.cardinality().allowsMultiple()) {
                 throw new OpenToolException(
                         "OUTPUT_PORT_CARDINALITY",
                         "Output port " + port.id() + " allows at most one artifact but received "
                                 + values.size() + ".",
-                        "Use Cardinality.MULTIPLE or assign distinct ports."
+                        "Use Cardinality.MULTIPLE, Cardinality.OPTIONAL_MULTIPLE, "
+                                + "or assign distinct ports."
                 );
             }
             Map<String, Object> document = new LinkedHashMap<>();

@@ -50,6 +50,37 @@ final class ToolExecutionServiceTest {
     }
 
     @Test
+    void enforcesAllFourCardinalityStates() throws Exception {
+        Project project = new ProjectService().create(tempDir.resolve("project-cardinality"), "Test");
+        ToolRegistry registry = new ToolRegistry();
+        registry.register(new CardinalityTool("test.optional-single-2",
+                io.opentools.api.tool.Cardinality.OPTIONAL_SINGLE, 2));
+        registry.register(new CardinalityTool("test.multiple-0",
+                io.opentools.api.tool.Cardinality.MULTIPLE, 0));
+        registry.register(new CardinalityTool("test.optional-multiple-0",
+                io.opentools.api.tool.Cardinality.OPTIONAL_MULTIPLE, 0));
+        registry.register(new CardinalityTool("test.multiple-1",
+                io.opentools.api.tool.Cardinality.MULTIPLE, 1));
+        SqliteJobStore store = new SqliteJobStore(project.databasePath());
+        store.initialize();
+
+        try (ToolExecutionService service = new ToolExecutionService(registry, store)) {
+            assertEquals("OUTPUT_PORT_CARDINALITY",
+                    service.runAndWait(project, new ToolRequest("test.optional-single-2", Map.of()))
+                            .errorCode());
+            assertEquals("OUTPUT_PORT_MISSING",
+                    service.runAndWait(project, new ToolRequest("test.multiple-0", Map.of()))
+                            .errorCode());
+            assertEquals(JobStatus.SUCCEEDED,
+                    service.runAndWait(project, new ToolRequest("test.optional-multiple-0", Map.of()))
+                            .status());
+            assertEquals(JobStatus.SUCCEEDED,
+                    service.runAndWait(project, new ToolRequest("test.multiple-1", Map.of()))
+                            .status());
+        }
+    }
+
+    @Test
     void persistsSuccessfulRunAndManifest() throws Exception {
         Project project = new ProjectService().create(tempDir.resolve("project"), "Test");
         ToolRegistry registry = new ToolRegistry();
@@ -331,6 +362,43 @@ final class ToolExecutionServiceTest {
             return ToolResult.success(
                     "Blocking task completed", "", null,
                     List.of(new OutputArtifact(output, "Block", "text/plain")));
+        }
+    }
+
+    private static final class CardinalityTool extends AbstractOpenTool {
+        private final ToolDescriptor descriptor;
+        private final int artifactCount;
+
+        private CardinalityTool(String id, io.opentools.api.tool.Cardinality cardinality, int artifactCount) {
+            this.descriptor = new ToolDescriptor(
+                    id,
+                    id,
+                    "Cardinality test tool.",
+                    "Test",
+                    List.of(),
+                    List.of("Text"),
+                    List.of("Text"),
+                    "1.0.0",
+                    List.of(),
+                    List.of(new OutputPort("out", "Output", "text/plain", cardinality, true))
+            );
+            this.artifactCount = artifactCount;
+        }
+
+        @Override
+        public ToolDescriptor descriptor() {
+            return descriptor;
+        }
+
+        @Override
+        public ToolResult execute(ToolRequest request, ToolExecutionContext context) throws Exception {
+            List<OutputArtifact> artifacts = new java.util.ArrayList<>();
+            for (int i = 0; i < artifactCount; i++) {
+                Path output = context.defaultOutputPath("out-" + i + ".txt");
+                Files.writeString(output, "out-" + i);
+                artifacts.add(new OutputArtifact(output, "Output " + i, "text/plain", "out"));
+            }
+            return ToolResult.success("Cardinality tool completed", "", null, artifacts);
         }
     }
 

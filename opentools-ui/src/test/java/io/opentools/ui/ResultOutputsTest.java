@@ -34,7 +34,7 @@ final class ResultOutputsTest {
         outputs.put("parts", port("Parts", "MULTIPLE", false,
                 artifact("parts", "Part 1", first),
                 artifact("parts", "Part 2", second)));
-        outputs.put("index", port("Index", "OPTIONAL", false));
+        outputs.put("index", port("Index", "OPTIONAL_SINGLE", false));
         JsonNode root = new ObjectMapper().valueToTree(Map.of("outputs", outputs));
 
         List<ResultOutputs.Row> rows = ResultOutputs.rows(root);
