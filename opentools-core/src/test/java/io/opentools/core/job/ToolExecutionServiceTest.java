@@ -2,6 +2,7 @@ package io.opentools.core.job;
 
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
 import io.opentools.api.tool.ToolDescriptor;
@@ -30,6 +31,25 @@ final class ToolExecutionServiceTest {
     Path tempDir;
 
     @Test
+    void failsWhenARequiredOutputPortIsMissing() throws Exception {
+        Project project = new ProjectService().create(tempDir.resolve("project-ports"), "Test");
+        ToolRegistry registry = new ToolRegistry();
+        registry.register(new MultiOutputTool());
+        SqliteJobStore store = new SqliteJobStore(project.databasePath());
+        store.initialize();
+
+        try (ToolExecutionService service = new ToolExecutionService(registry, store)) {
+            JobRecord job = service.runAndWait(
+                    project,
+                    new ToolRequest("test.multi", Map.of())
+            );
+
+            assertEquals(JobStatus.FAILED, job.status());
+            assertEquals("OUTPUT_PORT_MISSING", job.errorCode());
+        }
+    }
+
+    @Test
     void persistsSuccessfulRunAndManifest() throws Exception {
         Project project = new ProjectService().create(tempDir.resolve("project"), "Test");
         ToolRegistry registry = new ToolRegistry();
@@ -51,6 +71,8 @@ final class ToolExecutionServiceTest {
             String resultJson = Files.readString(job.runDirectory().resolve("result.json"));
             assertTrue(resultJson.contains("\"summaryKey\" : \"result.test.echo.summary\""));
             assertTrue(resultJson.contains("\"detailKey\" : \"result.test.echo.detail\""));
+            assertTrue(resultJson.contains("\"outputs\""));
+            assertTrue(resultJson.contains("\"out\""));
             assertTrue(Files.isRegularFile(job.runDirectory().resolve("outputs/echo.txt")));
             assertTrue(job.manifestJson().contains("sha256"));
             assertEquals(1, service.recentJobs(10).size());
@@ -309,6 +331,35 @@ final class ToolExecutionServiceTest {
             return ToolResult.success(
                     "Blocking task completed", "", null,
                     List.of(new OutputArtifact(output, "Block", "text/plain")));
+        }
+    }
+
+    private static final class MultiOutputTool extends AbstractOpenTool {
+        private static final ToolDescriptor DESCRIPTOR = new ToolDescriptor(
+                "test.multi",
+                "Multi output",
+                "Declares two required ports but writes only one.",
+                "Test",
+                List.of(),
+                List.of("Text"),
+                List.of("Text"),
+                "1.0.0",
+                List.of(),
+                List.of(OutputPort.one("a", "A", "text/plain"),
+                        OutputPort.one("b", "B", "text/plain"))
+        );
+
+        @Override
+        public ToolDescriptor descriptor() {
+            return DESCRIPTOR;
+        }
+
+        @Override
+        public ToolResult execute(ToolRequest request, ToolExecutionContext context) throws Exception {
+            Path output = context.defaultOutputPath("a.txt");
+            Files.writeString(output, "a");
+            return ToolResult.success("Wrote A", "", null,
+                    List.of(new OutputArtifact(output, "A", "text/plain", "a")));
         }
     }
 

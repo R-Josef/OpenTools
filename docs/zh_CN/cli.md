@@ -63,7 +63,7 @@ opentools --project C:\work\project batch run examples\batch\batch.json --json
 
 ## 工作流
 
-工作流文件声明步骤、依赖和 `${step.output}` 占位符；格式与占位符规则见
+工作流文件声明步骤、依赖和结构化的命名产物引用；格式与引用规则见
 [工作流](workflow.md)。
 
 ```powershell
@@ -77,5 +77,5 @@ opentools --project C:\work\project workflow watch C:\work\incoming --workflow w
 opentools --project C:\work\project workflow schedule --workflow workflow.json --every-seconds 3600
 ```
 
-占位符和默认关闭说明见[工作流](workflow.md)；完整错误语义见
+产物引用和默认关闭说明见[工作流](workflow.md)；完整错误语义见
 [错误与退出码](errors-exit-codes.md)。

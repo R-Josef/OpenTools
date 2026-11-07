@@ -164,7 +164,8 @@ public final class McpToolServer {
                 tools,
                 "opentools_run_workflow",
                 "Run a dependency-ordered workflow from a workspace JSON file. "
-                        + "Supports ${step.output}, ${step.output[0]}, ${step.metric.KEY}, and ${step.runId} placeholders.",
+                        + "Bind outputs with {\"$output\": \"step.port\"}, metrics with "
+                        + "{\"$metric\": \"step.key\"}, and run ids with {\"$runId\": \"step\"}.",
                 schema(
                         Map.of("path", property("string", "Workspace path to the workflow JSON")),
                         List.of("path")

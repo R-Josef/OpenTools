@@ -132,7 +132,8 @@ final class PlotSeqLogoTool extends AbstractOpenTool {
                 List.of("FASTA", "FASTA.gz", "TSV"),
                 List.of("PNG", "SVG", "PDF", "JSON", "TSV"),
                 "1.1.0",
-                parameters
+                parameters,
+                PlotOutputs.PORTS
         );
     }
 
@@ -298,7 +299,7 @@ final class PlotSeqLogoTool extends AbstractOpenTool {
         Path processed = Path.of(base + ".processed.tsv");
         writePwm(processed, pwm);
         artifacts.add(new OutputArtifact(
-                processed, "Sequence logo PWM", "text/tab-separated-values"));
+                processed, "Sequence logo PWM", "text/tab-separated-values", "data"));
         context.progress(1.0, "Sequence logo completed");
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("series", data.series().size());
@@ -638,7 +639,7 @@ final class PlotEfpTool extends AbstractOpenTool {
         context.progress(1.0, "eFP rendering completed");
         List<OutputArtifact> artifacts = new ArrayList<>(rendered.artifacts());
         if (request.bool("exportData")) {
-            artifacts.add(new OutputArtifact(processed, "Processed eFP matrix", "text/tab-separated-values"));
+            artifacts.add(new OutputArtifact(processed, "Processed eFP matrix", "text/tab-separated-values", "data"));
         }
         long sampleGroups = tissueBySample.values().stream().distinct().count();
         Map<String, Object> metrics = new LinkedHashMap<>();

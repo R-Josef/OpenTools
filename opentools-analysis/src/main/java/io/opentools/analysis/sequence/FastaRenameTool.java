@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -60,7 +61,9 @@ public final class FastaRenameTool extends AbstractOpenTool {
                     ToolParameter.optionalOutputFile("output", "Output FASTA",
                             "Leave blank to save in the run directory. A .gz suffix enables gzip."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fasta", "Renamed FASTA", "text/x-fasta"),
+                    OutputPort.one("report", "Rename report", "text/tab-separated-values"))
     );
 
     @Override
@@ -188,8 +191,8 @@ public final class FastaRenameTool extends AbstractOpenTool {
                         List.of("Duplicate adjustments", Long.toString(totals[2])),
                         List.of("Unused mappings", Long.toString(totals[3]))
                 )),
-                List.of(new OutputArtifact(output, "Renamed FASTA", "text/x-fasta"),
-                        new OutputArtifact(report, "Rename report", "text/tab-separated-values")),
+                List.of(new OutputArtifact(output, "Renamed FASTA", "text/x-fasta", "fasta"),
+                        new OutputArtifact(report, "Rename report", "text/tab-separated-values", "report")),
                 Map.of("records", totals[0], "duplicateAdjusted", totals[2],
                         "unusedMappings", totals[3], "threads", threads,
                         "parallelRecords", threads > 1)

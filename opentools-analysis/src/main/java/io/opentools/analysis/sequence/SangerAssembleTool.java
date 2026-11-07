@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
@@ -78,6 +79,19 @@ public final class SangerAssembleTool extends AbstractOpenTool {
                             "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite outputs",
                             "Allow replacing existing output files.", false)
+            ),
+            List.of(
+                    OutputPort.primary("assembly", "Assembled contigs", "text/x-fasta"),
+                    OutputPort.one("insert", "Vector-trimmed insert", "text/x-fasta"),
+                    OutputPort.one("reads", "Read and placement summary", "text/tab-separated-values"),
+                    OutputPort.one("trimming", "Primer and vector trimming", "text/tab-separated-values"),
+                    OutputPort.one("quality", "Assembly quality", "text/tab-separated-values"),
+                    OutputPort.one("warnings", "Assembly warnings", "text/tab-separated-values"),
+                    OutputPort.optional("corrected", "Reference-anchored consensus", "text/x-fasta"),
+                    OutputPort.optional("variants", "Consensus variants", "text/tab-separated-values"),
+                    OutputPort.optional("provenance", "Consensus provenance", "text/plain"),
+                    OutputPort.optional("indels", "Consensus indels", "text/tab-separated-values"),
+                    OutputPort.optional("expanded", "Consensus with indels", "text/x-fasta")
             )
     );
 
@@ -196,27 +210,27 @@ public final class SangerAssembleTool extends AbstractOpenTool {
         }
 
         List<OutputArtifact> artifacts = new ArrayList<>();
-        artifacts.add(new OutputArtifact(outputs.get("assembly"), "Assembled contigs", "text/x-fasta"));
-        artifacts.add(new OutputArtifact(outputs.get("insert"), "Vector-trimmed insert", "text/x-fasta"));
+        artifacts.add(new OutputArtifact(outputs.get("assembly"), "Assembled contigs", "text/x-fasta", "assembly"));
+        artifacts.add(new OutputArtifact(outputs.get("insert"), "Vector-trimmed insert", "text/x-fasta", "insert"));
         artifacts.add(new OutputArtifact(outputs.get("reads"), "Read and placement summary",
-                "text/tab-separated-values"));
+                "text/tab-separated-values", "reads"));
         artifacts.add(new OutputArtifact(outputs.get("trimming"), "Primer and vector trimming",
-                "text/tab-separated-values"));
+                "text/tab-separated-values", "trimming"));
         artifacts.add(new OutputArtifact(outputs.get("quality"), "Assembly quality",
-                "text/tab-separated-values"));
+                "text/tab-separated-values", "quality"));
         artifacts.add(new OutputArtifact(outputs.get("warnings"), "Assembly warnings",
-                "text/tab-separated-values"));
+                "text/tab-separated-values", "warnings"));
         if (reference != null && anchor != null) {
             artifacts.add(new OutputArtifact(outputs.get("corrected"), "Reference-anchored consensus",
-                    "text/x-fasta"));
+                    "text/x-fasta", "corrected"));
             artifacts.add(new OutputArtifact(outputs.get("variants"), "Consensus variants",
-                    "text/tab-separated-values"));
+                    "text/tab-separated-values", "variants"));
             artifacts.add(new OutputArtifact(outputs.get("provenance"), "Consensus provenance",
-                    "text/plain"));
+                    "text/plain", "provenance"));
             artifacts.add(new OutputArtifact(outputs.get("indels"), "Consensus indels",
-                    "text/tab-separated-values"));
+                    "text/tab-separated-values", "indels"));
             artifacts.add(new OutputArtifact(outputs.get("expanded"),
-                    "Consensus with indels", "text/x-fasta"));
+                    "Consensus with indels", "text/x-fasta", "expanded"));
         }
         long totalLength = assembly.contigs().stream().mapToLong(contig -> contig.sequence().length()).sum();
         Map<String, Object> metrics = new LinkedHashMap<>();

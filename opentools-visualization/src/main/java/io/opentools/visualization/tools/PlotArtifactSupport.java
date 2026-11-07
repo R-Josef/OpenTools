@@ -48,9 +48,11 @@ final class PlotArtifactSupport {
         List<Path> images = PlotExporter.export(spec, basePath);
 
         List<OutputArtifact> artifacts = new ArrayList<>();
-        artifacts.add(new OutputArtifact(plotDocument, "Serializable plot model", "application/vnd.opentools.plot+json"));
+        artifacts.add(new OutputArtifact(plotDocument, "Serializable plot model",
+                "application/vnd.opentools.plot+json", "model"));
         for (Path image : images) {
-            artifacts.add(new OutputArtifact(image, artifactTitle(image), mediaType(image)));
+            artifacts.add(new OutputArtifact(image, artifactTitle(image), mediaType(image),
+                    PlotOutputs.imagePort(image)));
         }
         context.log("Plot model: " + plotDocument);
         context.log("Exported plot artifacts: " + images.size());

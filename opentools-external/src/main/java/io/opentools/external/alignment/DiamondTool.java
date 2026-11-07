@@ -3,6 +3,7 @@ package io.opentools.external.alignment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -65,6 +66,10 @@ public final class DiamondTool extends AbstractOpenTool {
                             null
                     ),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
+            ),
+            List.of(
+                    OutputPort.primary("hits", "DIAMOND tabular hits", "text/tab-separated-values"),
+                    OutputPort.one("summary", "DIAMOND best-hit summary", "text/tab-separated-values")
             )
     );
 
@@ -214,8 +219,8 @@ public final class DiamondTool extends AbstractOpenTool {
                 List.of(diamond.version()),
                 summary.resultTable(),
                 List.of(
-                        new OutputArtifact(output, "DIAMOND tabular hits", "text/tab-separated-values"),
-                        new OutputArtifact(summaryOutput, "DIAMOND best-hit summary", "text/tab-separated-values")
+                        new OutputArtifact(output, "DIAMOND tabular hits", "text/tab-separated-values", "hits"),
+                        new OutputArtifact(summaryOutput, "DIAMOND best-hit summary", "text/tab-separated-values", "summary")
                 ),
                 summary.metrics()
         );

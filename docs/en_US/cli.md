@@ -68,8 +68,8 @@ OpenToolsCLI.exe --project C:\work\project batch run examples\batch\batch.json -
 
 ## Workflows
 
-Workflow files declare steps, dependencies, and `${step.output}` placeholders.
-See [Workflows](workflow.md) for the format and placeholder rules.
+Workflow files declare steps, dependencies, and structured named-output
+references. See [Workflows](workflow.md) for the format and reference rules.
 
 ```powershell
 OpenToolsCLI.exe --project C:\work\project workflow run workflow.json --json
@@ -82,5 +82,5 @@ OpenToolsCLI.exe --project C:\work\project workflow watch C:\work\incoming --wor
 OpenToolsCLI.exe --project C:\work\project workflow schedule --workflow workflow.json --every-seconds 3600
 ```
 
-See [Workflows](workflow.md) for placeholders and opt-in behavior, and
+See [Workflows](workflow.md) for output references and opt-in behavior, and
 [Errors and exit codes](errors-exit-codes.md) for automation behavior.

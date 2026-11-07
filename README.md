@@ -41,7 +41,7 @@ packages contain no agent or model code.
 - Versioned GO/KEGG resource packs are imported once with counts and SHA-256
   digests, then reused by id; enrichment results record the resource version.
 - Dependency-ordered workflows pass step artifacts into later steps through
-  placeholders, with cycle checks and stop/continue failure policies.
+  named output references, with cycle checks and stop/continue failure policies.
 - Collinearity plots use real GFF3/GTF gene order; SSR mining reports perfect
   microsatellite loci; primer check predicts amplicons with IUPAC-aware matching.
 - MEME motif discovery and MAST scanning integrate with an installed MEME Suite;
@@ -63,7 +63,7 @@ packages contain no agent or model code.
 | [User documentation](docs/en_US/README.md) | Quick start, tool reference, formats, CLI/MCP, FAQ |
 | [CLI](docs/en_US/cli.md) | Discovery, validation, execution, jobs, and JSON output |
 | [MCP](docs/en_US/mcp.md) | stdio and authenticated loopback HTTP |
-| [Workflows](docs/en_US/workflow.md) | Dependency-ordered JSON workflows with artifact placeholders |
+| [Workflows](docs/en_US/workflow.md) | Dependency-ordered JSON workflows with named output references |
 | [Plugin development](docs/en_US/plugin-development.md) | Plugin API, lifecycle, and examples |
 
 ## Download

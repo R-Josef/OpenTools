@@ -1,6 +1,8 @@
 package io.opentools.mcp;
 
 import io.opentools.core.job.JobStatus;
+import io.opentools.core.workflow.WorkflowSpec;
+import io.opentools.core.workflow.WorkflowStep;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,12 +26,13 @@ final class WorkflowServiceTest {
         Files.writeString(fasta, ">seq1\nACGTACGT\n>seq2\nACGT\n");
 
         try (AutomationRuntime runtime = AutomationRuntime.open(project, tempDir, List.of())) {
-            ToolAutomationService.WorkflowSpec spec = new ToolAutomationService.WorkflowSpec(
+            WorkflowSpec spec = new WorkflowSpec(
                     "demo", false, List.of(
-                    new ToolAutomationService.WorkflowStep(
+                    new WorkflowStep(
                             "stats", "fasta.stats", Map.of("input", fasta.toString()), List.of()),
-                    new ToolAutomationService.WorkflowStep(
-                            "preview", "table.preview", Map.of("input", "${stats.output}"), List.of("stats"))
+                    new WorkflowStep(
+                            "preview", "table.preview",
+                            Map.of("input", Map.of("$output", "stats.out")), List.of("stats"))
             ));
             Map<String, Object> result = runtime.toolAutomation().runWorkflow(spec);
 
@@ -38,7 +41,8 @@ final class WorkflowServiceTest {
             List<?> steps = (List<?>) result.get("steps");
             Map<?, ?> second = (Map<?, ?>) steps.get(1);
             assertEquals("SUCCEEDED", second.get("status"));
-            assertTrue(((List<?>) second.get("outputs")).size() >= 1);
+            Map<?, ?> outputs = (Map<?, ?>) second.get("outputs");
+            assertTrue(outputs.containsKey("out"));
         }
     }
 
@@ -55,7 +59,7 @@ final class WorkflowServiceTest {
                   "steps": [
                     {"id": "stats", "toolId": "fasta.stats", "parameters": {"input": "%s"}},
                     {"id": "preview", "toolId": "table.preview",
-                     "parameters": {"input": "${stats.output}"}, "dependsOn": ["stats"]}
+                     "parameters": {"input": {"$output": "stats.out"}}, "dependsOn": ["stats"]}
                   ]
                 }
                 """.formatted(fasta.toString().replace("\\", "\\\\")));
@@ -71,10 +75,10 @@ final class WorkflowServiceTest {
     void rejectsCycles() throws Exception {
         Path project = tempDir.resolve("project-cycle");
         try (AutomationRuntime runtime = AutomationRuntime.open(project, tempDir, List.of())) {
-            ToolAutomationService.WorkflowSpec spec = new ToolAutomationService.WorkflowSpec(
+            WorkflowSpec spec = new WorkflowSpec(
                     "cycle", false, List.of(
-                    new ToolAutomationService.WorkflowStep("a", "fasta.stats", Map.of(), List.of("b")),
-                    new ToolAutomationService.WorkflowStep("b", "fasta.stats", Map.of(), List.of("a"))
+                    new WorkflowStep("a", "fasta.stats", Map.of(), List.of("b")),
+                    new WorkflowStep("b", "fasta.stats", Map.of(), List.of("a"))
             ));
             AutomationException error = org.junit.jupiter.api.Assertions.assertThrows(
                     AutomationException.class,
@@ -88,11 +92,11 @@ final class WorkflowServiceTest {
     void stopsAfterFailureUnlessContinueOnError() throws Exception {
         Path project = tempDir.resolve("project-failure");
         try (AutomationRuntime runtime = AutomationRuntime.open(project, tempDir, List.of())) {
-            ToolAutomationService.WorkflowSpec stop = new ToolAutomationService.WorkflowSpec(
+            WorkflowSpec stop = new WorkflowSpec(
                     "stop", false, List.of(
-                    new ToolAutomationService.WorkflowStep(
+                    new WorkflowStep(
                             "bad", "fasta.stats", Map.of("input", project.resolve("missing.fa").toString()), List.of()),
-                    new ToolAutomationService.WorkflowStep(
+                    new WorkflowStep(
                             "next", "fasta.stats", Map.of("input", project.resolve("missing2.fa").toString()), List.of())
             ));
             Map<String, Object> stopped = runtime.toolAutomation().runWorkflow(stop);
@@ -100,11 +104,11 @@ final class WorkflowServiceTest {
             assertEquals(1, ((Number) stopped.get("skipped")).intValue());
             assertTrue((Boolean) stopped.get("stoppedOnError"));
 
-            ToolAutomationService.WorkflowSpec keepGoing = new ToolAutomationService.WorkflowSpec(
+            WorkflowSpec keepGoing = new WorkflowSpec(
                     "continue", true, List.of(
-                    new ToolAutomationService.WorkflowStep(
+                    new WorkflowStep(
                             "bad", "fasta.stats", Map.of("input", project.resolve("missing.fa").toString()), List.of()),
-                    new ToolAutomationService.WorkflowStep(
+                    new WorkflowStep(
                             "next", "fasta.stats", Map.of("input", project.resolve("missing2.fa").toString()), List.of())
             ));
             Map<String, Object> continued = runtime.toolAutomation().runWorkflow(keepGoing);

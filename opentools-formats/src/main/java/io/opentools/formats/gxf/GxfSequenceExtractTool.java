@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -59,7 +60,9 @@ public final class GxfSequenceExtractTool extends AbstractOpenTool {
                     ToolParameter.integer("downstream", "Downstream bases", "Downstream length relative to feature strand.", 0, 0, 100_000_000),
                     ToolParameter.optionalOutputFile("output", "Output FASTA", "Leave blank to save inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fasta", "Extracted feature sequences", "text/x-fasta"),
+                    OutputPort.one("errors", "Extraction errors", "text/tab-separated-values"))
     );
 
     @Override
@@ -181,8 +184,8 @@ public final class GxfSequenceExtractTool extends AbstractOpenTool {
         metrics.put("genomeStorage", genome.storageMode());
 
         List<OutputArtifact> artifacts = new ArrayList<>();
-        artifacts.add(new OutputArtifact(output, "Extracted feature sequences", "text/x-fasta"));
-        artifacts.add(new OutputArtifact(errorsOutput, "Extraction errors", "text/tab-separated-values"));
+        artifacts.add(new OutputArtifact(output, "Extracted feature sequences", "text/x-fasta", "fasta"));
+        artifacts.add(new OutputArtifact(errorsOutput, "Extraction errors", "text/tab-separated-values", "errors"));
         ResultTable table = new ResultTable(
                 List.of("Metric", "Value"),
                 List.of(

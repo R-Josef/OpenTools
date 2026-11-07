@@ -3,6 +3,7 @@ package io.opentools.external.alignment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -94,6 +95,12 @@ public final class BlastLocalTool extends AbstractOpenTool {
                             null
                     ),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
+            ),
+            List.of(
+                    OutputPort.primary("xml", "BLAST XML", "application/xml"),
+                    OutputPort.one("hits", "BLAST tabular hits", "text/tab-separated-values"),
+                    OutputPort.one("alignments", "BLAST alignments", "text/tab-separated-values"),
+                    OutputPort.one("bestHits", "BLAST best-hit summary", "text/tab-separated-values")
             )
     );
 
@@ -297,10 +304,10 @@ public final class BlastLocalTool extends AbstractOpenTool {
 
         Path alignmentOutput = derivedOutput(output, "-alignments.tsv");
         List<OutputArtifact> artifacts = List.of(
-                new OutputArtifact(output, "BLAST XML", "application/xml"),
-                new OutputArtifact(tableOutput, "BLAST tabular hits", "text/tab-separated-values"),
-                new OutputArtifact(alignmentOutput, "BLAST alignments", "text/tab-separated-values"),
-                new OutputArtifact(summaryOutput, "BLAST best-hit summary", "text/tab-separated-values")
+                new OutputArtifact(output, "BLAST XML", "application/xml", "xml"),
+                new OutputArtifact(tableOutput, "BLAST tabular hits", "text/tab-separated-values", "hits"),
+                new OutputArtifact(alignmentOutput, "BLAST alignments", "text/tab-separated-values", "alignments"),
+                new OutputArtifact(summaryOutput, "BLAST best-hit summary", "text/tab-separated-values", "bestHits")
         );
         context.progress(1.0, "BLAST completed");
         return new ToolResult(

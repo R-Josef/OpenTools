@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -37,7 +38,9 @@ public final class GxfCheckRepairTool extends AbstractOpenTool {
                             "Assign missing IDs, suffix duplicate IDs, and normalize invalid CDS phase.", false),
                     ToolParameter.optionalOutputFile("output", "Output annotation", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
+            ),
+            List.of(OutputPort.primary("annotation", "Checked annotation", "text/plain"),
+                    OutputPort.one("diagnostics", "Annotation diagnostics", "text/tab-separated-values"))
     );
 
     @Override
@@ -148,8 +151,8 @@ public final class GxfCheckRepairTool extends AbstractOpenTool {
                         List.of("Repairs", Long.toString(totals[2]))
                 )),
                 List.of(
-                        new OutputArtifact(output, "Checked annotation", "text/plain"),
-                        new OutputArtifact(report, "Annotation diagnostics", "text/tab-separated-values")
+                        new OutputArtifact(output, "Checked annotation", "text/plain", "annotation"),
+                        new OutputArtifact(report, "Annotation diagnostics", "text/tab-separated-values", "diagnostics")
                 ),
                 Map.of("errors", totals[0], "warnings", totals[1], "repairs", totals[2])
         );

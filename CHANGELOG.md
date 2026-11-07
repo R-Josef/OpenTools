@@ -2,8 +2,24 @@
 
 ## 0.13.6-SNAPSHOT
 
+### Added
+
+- Tools now declare named output ports. Results expose those files through an
+  **Outputs** tab with the result name, file path, and an **Open** action that
+  uses the system default program.
+- Workflows bind named outputs with structured `{"$output": "step.port"}`
+  references, metrics with `{"$metric": "step.key"}`, and run ids with
+  `{"$runId": "step"}`. Data references add dependencies automatically.
+- Multi-file ports can bind directly to `FILES` parameters; optional ports
+  support an explicit `missing` policy.
+- Opening an executable or script from the Outputs tab asks for confirmation
+  after checking ELF, PE, Mach-O, shebang, extension, and POSIX executable-bit
+  signals.
+
 ### Changed
 
+- The GUI Workflows page and CLI/MCP workflows now share the same compiler,
+  reference resolver, and runner.
 - Release downloads now include one shared corresponding-source archive for the
   OpenTools revision, GPL tools, and exact Windows build runtimes.
 - Portable packages no longer duplicate large third-party source archives or

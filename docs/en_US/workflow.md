@@ -17,28 +17,48 @@ Run a dependency-ordered workflow from the CLI or MCP. Every step is a normal Op
     {
       "id": "preview",
       "toolId": "table.preview",
-      "parameters": {"input": "${stats.output}"},
-      "dependsOn": ["stats"]
+      "parameters": {"input": {"$output": "stats.out"}}
     }
   ]
 }
 ```
 
 - `id` is required and unique within one workflow.
-- `dependsOn` is optional; omitted or empty means the step can run immediately.
+- `dependsOn` is optional; output and metric references add dependencies automatically.
 - `parameters` uses the same IDs and value types as `tools describe <tool-id>`.
 - Relative paths resolve against the project root. The workspace policy still rejects paths outside the project or configured workspace roots.
 
-## Placeholders
+## Output references
 
-| Placeholder | Meaning |
+Every tool declares named output ports. A step binds a port to a downstream
+parameter with a structured JSON object; references are not string templates.
+
+| Reference | Meaning |
 | --- | --- |
-| `${step.output}` | First artifact path produced by the step |
-| `${step.output[0]}` | Artifact at a zero-based index |
-| `${step.metric.KEY}` | Numeric or text value from the step result metrics |
-| `${step.runId}` | Run identifier of the referenced step |
+| `{"$output": "step.port"}` | The only artifact on a single-artifact port, or all artifacts on a `FILES` parameter |
+| `{"$output": "step.port", "index": 0}` | Artifact at a zero-based index on a multi-artifact port |
+| `{"$output": "step.port", "missing": "omit"}` | Omit the parameter when an optional port was not produced |
+| `{"$metric": "step.key"}` | Numeric or text value from the step result metrics |
+| `{"$runId": "step"}` | Run identifier of the referenced step |
 
-Placeholders are only available after the referenced step succeeds. A missing step, failed dependency, missing artifact, or missing metric stops that step with a structured error.
+Every reference adds an implicit dependency. `dependsOn` is only needed for
+ordering that has no data reference.
+
+References are resolved before validation. A missing step, failed dependency,
+undeclared port, missing artifact, ambiguous multi-file port, or missing metric
+stops that step with a structured error.
+
+For a multi-file port, bind the whole port to a `FILES` parameter:
+
+```json
+{"reads": {"$output": "split.parts"}}
+```
+
+For a single file, add an index:
+
+```json
+{"input": {"$output": "split.parts", "index": 0}}
+```
 
 ## Execution rules
 
@@ -54,7 +74,7 @@ Placeholders are only available after the referenced step succeeds. A missing st
 opentools --project C:\work\project workflow run C:\work\project\workflow.json --json
 ```
 
-The JSON response includes per-step status and artifacts. A failed step exits with code 4; invalid workflow structure exits with code 2 or 4 depending on the error.
+The JSON response includes per-step status and named outputs. A failed step exits with code 4; invalid workflow structure exits with code 2 or 4 depending on the error.
 
 ## MCP
 
@@ -81,7 +101,7 @@ live DAG preview:
   of truth.
 - **Save** writes the workflow under `workflows/<name>.json` in the current
   project; saved files appear in the left list.
-- **Run** executes steps sequentially with the same placeholders, failure
+- **Run** executes steps sequentially with the same output references, failure
   policy, validation, and job records as the CLI/MCP runner.
 - The run log and node colors show `SUCCEEDED`, `FAILED`, and `SKIPPED`.
 

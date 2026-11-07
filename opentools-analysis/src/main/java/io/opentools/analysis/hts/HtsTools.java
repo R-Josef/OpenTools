@@ -28,6 +28,7 @@ import htsjdk.variant.vcf.VCFHeader;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -176,7 +177,9 @@ public final class HtsTools {
                         ToolParameter.optionalOutputFile("output", "Output alignment", ".bam writes BAM; otherwise SAM."),
                         ToolParameter.bool("createIndex", "Create BAM index",
                                 "Write a BAI index when the output is BAM.", true),
-                        ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)));
+                        ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)),
+                List.of(OutputPort.primary("alignment", "Subset alignments", "application/x-bam"),
+                        OutputPort.optional("index", "BAM index", "application/octet-stream")));
 
         @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
         @Override public ValidationResult validate(ToolRequest request) {
@@ -286,9 +289,9 @@ public final class HtsTools {
             Path index = publishedIndex;
             List<OutputArtifact> artifacts = new ArrayList<>();
             artifacts.add(new OutputArtifact(output, "Subset alignments",
-                    bam ? "application/x-bam" : "text/x-sam"));
+                    bam ? "application/x-bam" : "text/x-sam", "alignment"));
             if (createIndex && Files.exists(index)) {
-                artifacts.add(new OutputArtifact(index, "BAM index", "application/octet-stream"));
+                artifacts.add(new OutputArtifact(index, "BAM index", "application/octet-stream", "index"));
             }
             context.progress(1.0, "Alignment subset completed");
             return new ToolResult("Wrote " + records + " alignment records", List.of(records),
@@ -539,7 +542,9 @@ public final class HtsTools {
                                 List.of("AUTO", "TBI", "CSI", "NONE"),
                                 null, null, false, null),
                         ToolParameter.optionalOutputFile("output", "Output VCF", "Leave blank to save in the run directory."),
-                        ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)));
+                        ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)),
+                List.of(OutputPort.primary("variants", "Filtered variants", "text/x-vcf"),
+                        OutputPort.optional("index", "Variant index", "application/octet-stream")));
 
         @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
         @Override public ValidationResult validate(ToolRequest request) {
@@ -654,9 +659,9 @@ public final class HtsTools {
             }
             context.progress(1.0, "VCF filter completed");
             List<OutputArtifact> artifacts = new ArrayList<>();
-            artifacts.add(new OutputArtifact(output, "Filtered variants", mediaType(output)));
+            artifacts.add(new OutputArtifact(output, "Filtered variants", mediaType(output), "variants"));
             if (index != null) {
-                artifacts.add(new OutputArtifact(index, "Variant index", "application/octet-stream"));
+                artifacts.add(new OutputArtifact(index, "Variant index", "application/octet-stream", "index"));
             }
             Map<String, Object> metrics = new LinkedHashMap<>();
             metrics.put("inputVariants", totals[0]);

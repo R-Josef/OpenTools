@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -49,7 +50,8 @@ public final class FastqSplitTool extends AbstractOpenTool {
                             "Leave blank to save parts inside the run directory."
                     ),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing existing part files.", false)
-            )
+            ),
+            List.of(OutputPort.many("parts", "FASTQ part", "text/x-fastq"))
     );
 
     @Override
@@ -94,7 +96,7 @@ public final class FastqSplitTool extends AbstractOpenTool {
                         );
                     }
                     writer = Files.newBufferedWriter(partFile, StandardCharsets.UTF_8);
-                    artifacts.add(new OutputArtifact(partFile, "FASTQ part " + part, "text/x-fastq"));
+                    artifacts.add(new OutputArtifact(partFile, "FASTQ part " + part, "text/x-fastq", "parts"));
                     part++;
                     recordsInPart = 0;
                 }

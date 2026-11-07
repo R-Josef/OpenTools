@@ -4,10 +4,13 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.opentools.api.tool.CancellationToken;
+import io.opentools.api.tool.Cardinality;
 import io.opentools.api.tool.OpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
+import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolParameter;
 import io.opentools.api.tool.ToolRequest;
@@ -274,7 +277,7 @@ public final class ToolExecutionService implements AutoCloseable {
                 ToolResult result = tool.execute(request, context);
                 cancellation.throwIfCancelled();
 
-                List<Map<String, Object>> artifacts = describeArtifacts(result.artifacts());
+                OutputDocuments outputs = describeOutputs(tool.descriptor(), result.artifacts());
                 String toolId = tool.descriptor().id();
                 Map<String, Object> resultDocument = new LinkedHashMap<>();
                 resultDocument.put("summary", result.summary());
@@ -285,16 +288,18 @@ public final class ToolExecutionService implements AutoCloseable {
                 resultDocument.put("detailArguments", result.detailArguments());
                 resultDocument.put("metrics", result.metrics());
                 resultDocument.put("table", result.table());
-                resultDocument.put("artifacts", artifacts);
+                resultDocument.put("outputs", outputs.byPort());
+                resultDocument.put("artifacts", outputs.flat());
                 objectMapper.writeValue(queued.runDirectory().resolve("result.json").toFile(), resultDocument);
 
+                Map<String, Object> manifestResult = new LinkedHashMap<>();
+                manifestResult.put("summary", result.summary());
+                manifestResult.put("summaryKey", "result." + toolId + ".summary");
+                manifestResult.put("metrics", result.metrics());
+                manifestResult.put("outputs", outputs.byPort());
+                manifestResult.put("artifacts", outputs.flat());
                 manifest.put("finishedAt", Instant.now().toString());
-                manifest.put("result", Map.of(
-                        "summary", result.summary(),
-                        "summaryKey", "result." + toolId + ".summary",
-                        "metrics", result.metrics(),
-                        "artifacts", artifacts
-                ));
+                manifest.put("result", manifestResult);
                 objectMapper.writeValue(queued.runDirectory().resolve("manifest.json").toFile(), manifest);
                 String manifestJson = objectMapper.writeValueAsString(manifest);
 
@@ -391,26 +396,86 @@ public final class ToolExecutionService implements AutoCloseable {
         return version == null || version.isBlank() ? "development" : version;
     }
 
-    private List<Map<String, Object>> describeArtifacts(List<OutputArtifact> artifacts) throws IOException {
-        List<Map<String, Object>> descriptions = new ArrayList<>();
+    private OutputDocuments describeOutputs(ToolDescriptor descriptor, List<OutputArtifact> artifacts)
+            throws IOException {
+        Map<String, OutputPort> ports = new LinkedHashMap<>();
+        for (OutputPort port : descriptor.outputs()) {
+            ports.put(port.id(), port);
+        }
+
+        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        List<Map<String, Object>> flat = new ArrayList<>();
         for (OutputArtifact artifact : artifacts) {
-            Path path = artifact.path().toAbsolutePath().normalize();
-            if (!Files.isRegularFile(path)) {
+            OutputPort port = ports.get(artifact.port());
+            if (port == null) {
                 throw new OpenToolException(
-                        "OUTPUT_MISSING",
-                        "Tool declared a missing output: " + path,
-                        "Check the task output path."
+                        "OUTPUT_PORT_UNKNOWN",
+                        "Tool produced an artifact on undeclared output port: " + artifact.port(),
+                        "Declare the port in ToolDescriptor.outputs or fix the artifact port."
                 );
             }
-            Map<String, Object> description = new LinkedHashMap<>();
-            description.put("title", artifact.title());
-            description.put("path", path.toString());
-            description.put("mediaType", artifact.mediaType());
-            description.put("size", Files.size(path));
-            description.put("sha256", Hashing.sha256(path));
-            descriptions.add(description);
+            Map<String, Object> description = describeArtifact(artifact, port);
+            grouped.computeIfAbsent(port.id(), ignored -> new ArrayList<>()).add(description);
+            flat.add(description);
         }
-        return descriptions;
+
+        Map<String, Object> byPort = new LinkedHashMap<>();
+        for (OutputPort port : descriptor.outputs()) {
+            List<Map<String, Object>> values = grouped.getOrDefault(port.id(), List.of());
+            if (values.isEmpty()) {
+                if (port.cardinality() == Cardinality.ONE) {
+                    throw new OpenToolException(
+                            "OUTPUT_PORT_MISSING",
+                            "Tool did not produce its required output port: " + port.id(),
+                            "Check the tool implementation and output path."
+                    );
+                }
+                continue;
+            }
+            if (values.size() > 1 && port.cardinality() != Cardinality.MANY) {
+                throw new OpenToolException(
+                        "OUTPUT_PORT_CARDINALITY",
+                        "Output port " + port.id() + " allows at most one artifact but received "
+                                + values.size() + ".",
+                        "Use Cardinality.MANY or assign distinct ports."
+                );
+            }
+            Map<String, Object> document = new LinkedHashMap<>();
+            document.put("title", port.title());
+            document.put("mediaType", port.mediaType());
+            document.put("cardinality", port.cardinality().name());
+            document.put("primary", port.primary());
+            document.put("artifacts", values);
+            byPort.put(port.id(), document);
+        }
+        return new OutputDocuments(
+                java.util.Collections.unmodifiableMap(new LinkedHashMap<>(byPort)),
+                List.copyOf(flat)
+        );
+    }
+
+    private Map<String, Object> describeArtifact(OutputArtifact artifact, OutputPort port) throws IOException {
+        Path path = artifact.path().toAbsolutePath().normalize();
+        if (!Files.isRegularFile(path)) {
+            throw new OpenToolException(
+                    "OUTPUT_MISSING",
+                    "Tool declared a missing output: " + path,
+                    "Check the task output path."
+            );
+        }
+        String title = artifact.title() == null || artifact.title().isBlank()
+                ? port.title() : artifact.title();
+        Map<String, Object> description = new LinkedHashMap<>();
+        description.put("port", port.id());
+        description.put("title", title);
+        description.put("path", path.toString());
+        description.put("mediaType", artifact.mediaType());
+        description.put("size", Files.size(path));
+        description.put("sha256", Hashing.sha256(path));
+        return description;
+    }
+
+    private record OutputDocuments(Map<String, Object> byPort, List<Map<String, Object>> flat) {
     }
 
     private void recordFailure(JobRecord queued, Instant startedAt, String code, String message, Path logPath) {

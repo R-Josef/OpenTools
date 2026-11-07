@@ -3,6 +3,7 @@ package io.opentools.visualization.tools;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -57,7 +58,9 @@ public final class GeneStructureTool extends AbstractOpenTool {
                     ToolParameter.bool("exportData", "Export feature coordinates", "Write rendered feature coordinates as TSV.", true),
                     ToolParameter.optionalOutputFile("output", "Output prefix", "Optional base path for plot and image outputs."),
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing custom output files.", false)
-            )
+            ),
+            PlotOutputs.with(OutputPort.optional("features", "Rendered feature coordinates",
+                    "text/tab-separated-values"))
     );
 
     @Override
@@ -254,7 +257,7 @@ public final class GeneStructureTool extends AbstractOpenTool {
         );
         List<OutputArtifact> artifacts = new ArrayList<>(rendered.artifacts());
         if (request.bool("exportData")) {
-            artifacts.add(new OutputArtifact(featureTable, "Rendered feature coordinates", "text/tab-separated-values"));
+            artifacts.add(new OutputArtifact(featureTable, "Rendered feature coordinates", "text/tab-separated-values", "features"));
         }
         ResultTable table = new ResultTable(
                 List.of("Gene", "Sequence", "Start", "End", "Strand", "Transcripts", "Features"),

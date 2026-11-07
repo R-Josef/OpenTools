@@ -3,6 +3,7 @@ package io.opentools.external.annotation;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
@@ -51,6 +52,10 @@ public final class MastRunTool extends AbstractOpenTool {
                     new ToolParameter("extraArgs", "Extra MAST arguments", "Quote-aware extra CLI arguments.",
                             ParameterType.TEXT, false, "", List.of(), null, null, true, null),
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)
+            ),
+            List.of(
+                    OutputPort.primary("xml", "MAST XML", "application/xml"),
+                    OutputPort.one("hits", "Motif hits", "text/tab-separated-values")
             )
     );
 
@@ -165,8 +170,8 @@ public final class MastRunTool extends AbstractOpenTool {
                                     hit.sequence(), hit.motif(), Integer.toString(hit.start()),
                                     Integer.toString(hit.end()), Double.toString(hit.pvalue())
                             )).toList()),
-                    List.of(new OutputArtifact(output, "MAST XML", "application/xml"),
-                            new OutputArtifact(table, "Motif hits", "text/tab-separated-values")),
+                    List.of(new OutputArtifact(output, "MAST XML", "application/xml", "xml"),
+                            new OutputArtifact(table, "Motif hits", "text/tab-separated-values", "hits")),
                     metrics
             );
         } finally {

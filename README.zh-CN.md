@@ -36,7 +36,7 @@ OpenTools 是一个本地优先、工具驱动的开源生物信息学工作台�
 - 作业经过有界队列调度，进度持久化，支持取消，并在异常退出后恢复中断状态。
 - GO/KEGG 资源包带版本、条目数和 SHA-256 摘要，一次导入后可按 ID 复用；富集结果
   会记录所用资源版本。
-- 按依赖排序的工作流可通过占位符把上游产物传给下游步骤，并支持循环检查和
+- 按依赖排序的工作流可通过命名产物引用把上游输出传给下游步骤，并支持循环检查和
   停止/继续失败策略。
 - 共线性图使用真实的 GFF3/GTF 基因顺序；SSR 挖掘输出完美型微卫星位点；
   引物检查支持 IUPAC 匹配并预测扩增产物。
@@ -58,7 +58,7 @@ OpenTools 是一个本地优先、工具驱动的开源生物信息学工作台�
 | [应用内 Docs](docs/zh_CN/README.md) | 快速开始、分类工具、格式、CLI/MCP、FAQ |
 | [CLI](docs/zh_CN/cli.md) | 工具发现、校验、运行、作业和 JSON 自动化 |
 | [MCP](docs/zh_CN/mcp.md) | stdio 与仅限本机的认证 HTTP 接入 |
-| [工作流](docs/zh_CN/workflow.md) | 按依赖排序的 JSON 工作流与产物占位符 |
+| [工作流](docs/zh_CN/workflow.md) | 按依赖排序的 JSON 工作流与命名产物引用 |
 | [插件开发](docs/zh_CN/plugin-development.md) | Plugin API、生命周期和示例 |
 
 ## 下载

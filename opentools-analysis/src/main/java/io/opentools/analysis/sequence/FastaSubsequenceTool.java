@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -48,7 +49,9 @@ public final class FastaSubsequenceTool extends AbstractOpenTool {
                             "Leave blank to save inside the run directory. A .gz suffix enables gzip output."),
                     ToolParameter.bool("overwrite", "Overwrite output",
                             "Allow replacing an existing custom output file.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fasta", "Subsequence FASTA", "text/x-fasta"),
+                    OutputPort.one("diagnostics", "Subsequence diagnostics", "text/tab-separated-values"))
     );
 
     @Override
@@ -258,8 +261,8 @@ public final class FastaSubsequenceTool extends AbstractOpenTool {
                 List.of(totals[2]),
                 table,
                 List.of(
-                        new OutputArtifact(output, "Subsequence FASTA", mediaType(output)),
-                        new OutputArtifact(diagnostics, "Subsequence diagnostics", "text/tab-separated-values")
+                        new OutputArtifact(output, "Subsequence FASTA", mediaType(output), "fasta"),
+                        new OutputArtifact(diagnostics, "Subsequence diagnostics", "text/tab-separated-values", "diagnostics")
                 ),
                 metrics
         );

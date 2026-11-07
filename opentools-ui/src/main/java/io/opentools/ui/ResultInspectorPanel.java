@@ -26,6 +26,8 @@ import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +46,7 @@ final class ResultInspectorPanel extends JPanel {
     private final JTable table = new JTable(tableModel);
     private final JTextArea paths = new JTextArea(2, 40);
     private final JTabbedPane views = new JTabbedPane();
+    private final ResultOutputsPanel outputsPanel;
     private final PlotViewerPanel plotViewer;
     private BlastViewerPanel blastViewer;
     private int blastTabIndex = -1;
@@ -121,7 +124,10 @@ final class ResultInspectorPanel extends JPanel {
         dataView.setBorder(BorderFactory.createLineBorder(new java.awt.Color(218, 222, 225)));
         dataView.add(new JScrollPane(table), BorderLayout.CENTER);
         plotViewer = new PlotViewerPanel(language);
+        outputsPanel = new ResultOutputsPanel(language, new ResultOutputsPanel.Actions(
+                this::open, this::reveal, this::copyPath));
         views.addTab(language.text("results.tab.data", "Data"), dataView);
+        views.addTab(language.text("results.tab.outputs", "Outputs"), outputsPanel);
         views.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
         views.addChangeListener(ignored -> {
             if (views.getSelectedComponent() == plotViewer
@@ -195,6 +201,7 @@ final class ResultInspectorPanel extends JPanel {
                         clearMeme();
                         clearAb1();
                         clearAssembly();
+                        outputsPanel.clear();
                     }
                     loadSelected();
                 });
@@ -217,6 +224,7 @@ final class ResultInspectorPanel extends JPanel {
         clearMeme();
         clearAb1();
         clearAssembly();
+        outputsPanel.clear();
         refresh();
     }
 
@@ -227,6 +235,7 @@ final class ResultInspectorPanel extends JPanel {
         currentResult = null;
         plotLoaded = false;
         if (job == null) {
+            outputsPanel.clear();
             return;
         }
         paths.setText(language.text("results.run_directory", "Run directory: {0}", job.runDirectory()));
@@ -245,6 +254,7 @@ final class ResultInspectorPanel extends JPanel {
             clearMeme();
             clearAb1();
             clearAssembly();
+            outputsPanel.clear();
             return;
         }
         Thread.ofVirtual().start(() -> {
@@ -283,6 +293,7 @@ final class ResultInspectorPanel extends JPanel {
                     }
                     rowIndex++;
                 }
+                List<ResultOutputs.Row> outputRows = ResultOutputs.rows(root);
                 SwingUtilities.invokeLater(() -> {
                     if (current != job) {
                         return;
@@ -293,6 +304,7 @@ final class ResultInspectorPanel extends JPanel {
                             + (detail.isBlank() ? "" : "\n" + language.text("results.detail", "Detail: {0}", detail))
                             + "\n" + language.text("results.manifest", "Input hashes and parameters: manifest.json"));
                     tableModel.setDataVector(rows, columns.toArray());
+                    outputsPanel.setRows(outputRows);
                     preparePlotTab(root);
                     prepareBlastTab(root, job);
                     prepareMemeTab(root, job);
@@ -314,6 +326,7 @@ final class ResultInspectorPanel extends JPanel {
                     clearMeme();
                     clearAb1();
                     clearAssembly();
+                    outputsPanel.clear();
                 });
             }
         });
@@ -577,21 +590,103 @@ final class ResultInspectorPanel extends JPanel {
         if (path == null) {
             return;
         }
+        if (!Files.isRegularFile(path)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    language.text("dialog.path_missing", "Path does not exist: {0}", path),
+                    "OpenTools",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+        ExecutableFileDetector.Detection detection = ExecutableFileDetector.detect(path);
+        if (detection.executable() && !confirmExecutable(path, detection)) {
+            return;
+        }
+        openWithDesktop(path);
+    }
+
+    private boolean confirmExecutable(Path path, ExecutableFileDetector.Detection detection) {
+        String reason = detection.detail().isBlank()
+                ? detection.kind()
+                : detection.kind() + " · " + detection.detail();
+        Object[] options = {
+                language.text("results.outputs.run", "Run"),
+                language.text("results.outputs.cancel", "Cancel")
+        };
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                language.text("results.outputs.executable_warning",
+                        "This file may be an executable or script ({0}).\n\n{1}\n\n"
+                                + "Open it with the system default program?",
+                        reason, path),
+                language.text("results.outputs.executable_title", "Confirm open"),
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[1]
+        );
+        return choice == 0;
+    }
+
+    private void openWithDesktop(Path path) {
         try {
-            if (!Files.exists(path)) {
-                JOptionPane.showMessageDialog(
-                        this,
-                        language.text("dialog.path_missing", "Path does not exist: {0}", path),
-                        "OpenTools",
-                        JOptionPane.WARNING_MESSAGE
-                );
-                return;
-            }
-            if (!Desktop.isDesktopSupported()) {
-                JOptionPane.showMessageDialog(this, path.toString(), "OpenTools", JOptionPane.INFORMATION_MESSAGE);
+            if (!Desktop.isDesktopSupported()
+                    || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                showOpenFallback(path, null);
                 return;
             }
             Desktop.getDesktop().open(path.toFile());
+        } catch (Exception ex) {
+            showOpenFallback(path, rootMessage(ex));
+        }
+    }
+
+    private void showOpenFallback(Path path, String detail) {
+        String message = language.text("results.outputs.no_association",
+                "No associated program could open this file.\n\n{0}", path);
+        if (detail != null && !detail.isBlank()) {
+            message += "\n" + detail;
+        }
+        Object[] options = {
+                language.text("results.outputs.copy_path", "Copy path"),
+                language.text("results.outputs.reveal", "Show in folder"),
+                language.text("results.outputs.close", "Close")
+        };
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                message,
+                language.text("dialog.cannot_open", "Cannot open"),
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.INFORMATION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+        if (choice == 0) {
+            copyPath(path);
+        } else if (choice == 1) {
+            reveal(path);
+        }
+    }
+
+    private void reveal(Path path) {
+        if (path == null) {
+            return;
+        }
+        Path folder = Files.isDirectory(path) ? path : path.getParent();
+        if (folder == null || !Files.isDirectory(folder)) {
+            JOptionPane.showMessageDialog(this, path.toString(), "OpenTools", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        try {
+            if (!Desktop.isDesktopSupported()
+                    || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                JOptionPane.showMessageDialog(this, folder.toString(), "OpenTools", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            Desktop.getDesktop().open(folder.toFile());
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(
                     this,
@@ -600,6 +695,14 @@ final class ResultInspectorPanel extends JPanel {
                     JOptionPane.ERROR_MESSAGE
             );
         }
+    }
+
+    private void copyPath(Path path) {
+        if (path == null) {
+            return;
+        }
+        Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new StringSelection(path.toString()), null);
     }
 
     private void exportTable() {

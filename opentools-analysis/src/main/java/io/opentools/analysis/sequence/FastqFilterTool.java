@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -56,7 +57,9 @@ public final class FastqFilterTool extends AbstractOpenTool {
                     ToolParameter.optionalOutputFile("output", "Output FASTQ",
                             "Leave blank to save in the run directory. A .gz suffix enables gzip."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fastq", "Filtered FASTQ", "text/x-fastq"),
+                    OutputPort.one("report", "FASTQ filter report", "text/tab-separated-values"))
     );
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
@@ -137,8 +140,8 @@ public final class FastqFilterTool extends AbstractOpenTool {
                 )),
                 List.of(new OutputArtifact(output, "Filtered FASTQ",
                                 io.opentools.formats.Compression.isGzip(output)
-                                        ? "application/gzip" : "text/x-fastq"),
-                        new OutputArtifact(report, "FASTQ filter report", "text/tab-separated-values")),
+                                        ? "application/gzip" : "text/x-fastq", "fastq"),
+                        new OutputArtifact(report, "FASTQ filter report", "text/tab-separated-values", "report")),
                 Map.of("inputRecords", totals[0], "retained", totals[1], "filtered", totals[2],
                         "qualityEncoding", encoding.encoding().name(),
                         "qualityAutodetected", encoding.autodetected(),

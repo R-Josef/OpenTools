@@ -2,6 +2,7 @@ package io.opentools.external.comparative;
 
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
 import io.opentools.api.tool.ToolDescriptor;
@@ -26,7 +27,10 @@ public final class McscanInputTool extends AbstractOpenTool {
             List.of(ToolParameter.requiredFile("annotation", "Annotation", "GFF3/GTF with gene features."),
                     ToolParameter.requiredFile("blast", "BLAST table", "Tabular BLAST hits."),
                     ToolParameter.string("outputPrefix", "Output prefix", "Prefix for .gff and .blast outputs.", "mcscan"),
-                    ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)));
+                    ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)),
+            List.of(
+                    OutputPort.primary("gff", "MCScanX GFF", "text/plain"),
+                    OutputPort.one("blast", "MCScanX BLAST", "text/plain")));
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
     @Override public ValidationResult validate(ToolRequest request) { return validateParameters(request); }
@@ -71,8 +75,8 @@ public final class McscanInputTool extends AbstractOpenTool {
         return new ToolResult("Prepared MCScanX inputs", List.of(count[0]),
                 "Created " + gff.getFileName() + " and " + blast.getFileName() + ".", List.of(),
                 io.opentools.api.tool.ResultTable.empty(),
-                List.of(new OutputArtifact(gff, "MCScanX GFF", "text/plain"),
-                        new OutputArtifact(blast, "MCScanX BLAST", "text/plain")),
+                List.of(new OutputArtifact(gff, "MCScanX GFF", "text/plain", "gff"),
+                        new OutputArtifact(blast, "MCScanX BLAST", "text/plain", "blast")),
                 Map.of("features", count[0]));
     }
 

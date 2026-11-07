@@ -334,7 +334,7 @@ final class PlotToolSupport {
         return new ToolDescriptor(id, name, description, "Visualization",
                 List.of(name.toLowerCase(Locale.ROOT), id, "plot", "表达图"),
                 List.of("TSV", "CSV"), List.of("PNG", "SVG", "PDF", "JSON"),
-                "1.1.0", parameters);
+                "1.1.0", parameters, PlotOutputs.PORTS);
     }
 
     static ValidationResult validate(ToolRequest request) {
@@ -383,7 +383,7 @@ final class PlotToolSupport {
         if (!processedRows.isEmpty()) {
             Path processed = Path.of(base + ".processed.tsv");
             writeProcessed(processed, processedHeader, processedRows);
-            artifacts.add(new OutputArtifact(processed, "Plot source data", "text/tab-separated-values"));
+            artifacts.add(new OutputArtifact(processed, "Plot source data", "text/tab-separated-values", "data"));
         }
         context.progress(1.0, tool.descriptor().name() + " completed");
         return new ToolResult(

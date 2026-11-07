@@ -1,5 +1,6 @@
 package io.opentools.core.automation;
 
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolParameter;
@@ -20,7 +21,8 @@ public final class ToolContracts {
         return new TaskContract(
                 descriptor.id(),
                 descriptor.version(),
-                parameterSchema(descriptor)
+                parameterSchema(descriptor),
+                descriptor.outputs()
         );
     }
 
@@ -91,11 +93,21 @@ public final class ToolContracts {
         };
     }
 
-    public record TaskContract(String toolId, String toolVersion, Map<String, Object> parameters) {
+    public record TaskContract(
+            String toolId,
+            String toolVersion,
+            Map<String, Object> parameters,
+            List<OutputPort> outputs
+    ) {
+        public TaskContract(String toolId, String toolVersion, Map<String, Object> parameters) {
+            this(toolId, toolVersion, parameters, List.of());
+        }
+
         public TaskContract {
             parameters = parameters == null
                     ? Map.of()
                     : Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
+            outputs = outputs == null ? List.of() : List.copyOf(outputs);
         }
     }
 }

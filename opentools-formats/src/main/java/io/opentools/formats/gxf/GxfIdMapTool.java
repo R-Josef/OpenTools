@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -39,7 +40,9 @@ public final class GxfIdMapTool extends AbstractOpenTool {
                             "Comma/whitespace-separated attribute keys.", "ID,Parent,gene_id,transcript_id"),
                     ToolParameter.optionalOutputFile("output", "Output annotation", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
+            ),
+            List.of(OutputPort.primary("annotation", "Mapped annotation", "text/plain"),
+                    OutputPort.one("report", "ID mapping report", "text/tab-separated-values"))
     );
 
     @Override
@@ -129,8 +132,8 @@ public final class GxfIdMapTool extends AbstractOpenTool {
                         List.of("Unused mappings", Long.toString(unused))
                 )),
                 List.of(
-                        new OutputArtifact(output, "Mapped annotation", "text/plain"),
-                        new OutputArtifact(report, "ID mapping report", "text/tab-separated-values")
+                        new OutputArtifact(output, "Mapped annotation", "text/plain", "annotation"),
+                        new OutputArtifact(report, "ID mapping report", "text/tab-separated-values", "report")
                 ),
                 Map.of("mappings", mapping.size(), "replacements", totals[0], "unused", unused)
         );

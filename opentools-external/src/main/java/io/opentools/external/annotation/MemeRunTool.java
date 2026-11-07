@@ -3,6 +3,7 @@ package io.opentools.external.annotation;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
@@ -56,6 +57,10 @@ public final class MemeRunTool extends AbstractOpenTool {
                     new ToolParameter("extraArgs", "Extra MEME arguments", "Quote-aware extra CLI arguments.",
                             ParameterType.TEXT, false, "", List.of(), null, null, true, null),
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)
+            ),
+            List.of(
+                    OutputPort.primary("xml", "MEME XML", "application/xml"),
+                    OutputPort.one("summary", "Motif summary", "text/tab-separated-values")
             )
     );
 
@@ -157,8 +162,8 @@ public final class MemeRunTool extends AbstractOpenTool {
                                     motif.id(), Integer.toString(motif.width()),
                                     Integer.toString(motif.sites()), Double.toString(motif.evalue())
                             )).toList()),
-                    List.of(new OutputArtifact(output, "MEME XML", "application/xml"),
-                            new OutputArtifact(table, "Motif summary", "text/tab-separated-values")),
+                    List.of(new OutputArtifact(output, "MEME XML", "application/xml", "xml"),
+                            new OutputArtifact(table, "Motif summary", "text/tab-separated-values", "summary")),
                     metrics
             );
         } finally {

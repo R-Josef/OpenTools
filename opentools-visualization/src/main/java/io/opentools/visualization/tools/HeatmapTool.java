@@ -79,7 +79,8 @@ public final class HeatmapTool extends AbstractOpenTool {
                     ToolParameter.bool("exportData", "Export processed matrix", "Write the displayed, ordered matrix as TSV.", true),
                     ToolParameter.optionalOutputFile("output", "Output prefix", "Optional base path for plot and image outputs."),
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing custom output files.", false)
-            )
+            ),
+            PlotOutputs.PORTS
     );
 
     @Override
@@ -220,7 +221,7 @@ public final class HeatmapTool extends AbstractOpenTool {
         );
         List<OutputArtifact> artifacts = new ArrayList<>(rendered.artifacts());
         if (request.bool("exportData")) {
-            artifacts.add(new OutputArtifact(processed, "Processed heatmap matrix", "text/tab-separated-values"));
+            artifacts.add(new OutputArtifact(processed, "Processed heatmap matrix", "text/tab-separated-values", "data"));
         }
 
         Map<String, Object> metrics = new LinkedHashMap<>();

@@ -3,6 +3,7 @@ package io.opentools.formats.fasta;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -54,7 +55,9 @@ public final class FastaExtractTool extends AbstractOpenTool {
                     ToolParameter.bool("ignoreCase", "Ignore case", "Compare IDs without case sensitivity.", true),
                     ToolParameter.optionalOutputFile("output", "Output FASTA", "Leave blank to save inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fasta", "Extracted FASTA", "text/x-fasta"),
+                    OutputPort.optional("missing", "Missing IDs", "text/plain"))
     );
 
     @Override
@@ -128,12 +131,12 @@ public final class FastaExtractTool extends AbstractOpenTool {
         }
 
         List<OutputArtifact> artifacts = new ArrayList<>();
-        artifacts.add(new OutputArtifact(output, "Extracted FASTA", "text/x-fasta"));
+        artifacts.add(new OutputArtifact(output, "Extracted FASTA", "text/x-fasta", "fasta"));
         if (!remaining.isEmpty()) {
             Path missingFile = context.defaultOutputPath("missing-ids.txt");
             createParent(missingFile);
             Files.write(missingFile, remaining, StandardCharsets.UTF_8);
-            artifacts.add(new OutputArtifact(missingFile, "Missing IDs", "text/plain"));
+            artifacts.add(new OutputArtifact(missingFile, "Missing IDs", "text/plain", "missing"));
         }
 
         Map<String, Object> metrics = new LinkedHashMap<>();

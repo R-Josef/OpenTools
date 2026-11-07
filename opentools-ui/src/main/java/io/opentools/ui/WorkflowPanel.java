@@ -1,16 +1,13 @@
 package io.opentools.ui;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentools.api.tool.ParameterType;
+import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolParameter;
-import io.opentools.api.tool.ToolRequest;
-import io.opentools.api.tool.ValidationResult;
 import io.opentools.core.tool.ToolRegistry;
-import io.opentools.core.job.JobRecord;
-import io.opentools.core.job.JobStatus;
 import io.opentools.core.job.ToolExecutionService;
+import io.opentools.core.workflow.WorkflowRunner;
 import io.opentools.core.workspace.Project;
 
 import javax.swing.BorderFactory;
@@ -45,15 +42,11 @@ import java.awt.geom.QuadCurve2D;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -61,8 +54,6 @@ import java.util.stream.Stream;
  */
 final class WorkflowPanel extends JPanel {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern PLACEHOLDER = Pattern.compile(
-            "\\$\\{([A-Za-z0-9_-]+)\\.(output(?:\\[\\d+])?|metric\\.[A-Za-z0-9_.-]+|runId)\\}");
     private static final String TEMPLATE = """
             {
               "name": "my-workflow",
@@ -76,7 +67,7 @@ final class WorkflowPanel extends JPanel {
                 {
                   "id": "step2",
                   "toolId": "table.preview",
-                  "parameters": {"input": "${step1.output}"},
+                  "parameters": {"input": {"$output": "step1.out"}},
                   "dependsOn": ["step1"]
                 }
               ]
@@ -269,7 +260,7 @@ final class WorkflowPanel extends JPanel {
     private boolean validateWorkflow(boolean updateStatus) {
         try {
             WorkflowSpec spec = parse(editor.getText());
-            topologicalOrder(spec);
+            WorkflowRunner.validate(coreSpec(spec), session.registry());
             current = spec;
             canvas.setSpec(spec);
             if (updateStatus) {
@@ -446,7 +437,29 @@ final class WorkflowPanel extends JPanel {
         Project project = session.project();
         Thread.ofVirtual().start(() -> {
             try {
-                executeWorkflow(spec, execution, registry, project);
+                WorkflowRunner runner = new WorkflowRunner(registry, execution, project);
+                Map<String, Object> result = runner.run(
+                        coreSpec(spec),
+                        (descriptor, parameters) -> resolveProjectPaths(descriptor, parameters, project),
+                        new WorkflowRunner.Listener() {
+                            @Override
+                            public void stepStarted(String id) {
+                                SwingUtilities.invokeLater(() -> log(id + " RUNNING"));
+                            }
+
+                            @Override
+                            public void stepFinished(String id, String status) {
+                                SwingUtilities.invokeLater(() -> log(id + " " + status));
+                            }
+                        }
+                );
+                applyResult(result);
+            } catch (Exception ex) {
+                SwingUtilities.invokeLater(() -> {
+                    status.setText(session.language().text("workflows.status.invalid",
+                            "Invalid workflow: {0}", ex.getMessage()));
+                    log("FAILED: " + ex.getMessage());
+                });
             } finally {
                 SwingUtilities.invokeLater(() -> {
                     run.setEnabled(true);
@@ -456,52 +469,19 @@ final class WorkflowPanel extends JPanel {
         });
     }
 
-    private void executeWorkflow(
-            WorkflowSpec spec,
-            ToolExecutionService execution,
-            ToolRegistry registry,
-            Project project
-    ) {
-        Map<String, StepOutput> completed = new LinkedHashMap<>();
+    private void applyResult(Map<String, Object> result) {
         Map<String, String> statuses = new LinkedHashMap<>();
-        boolean stopped = false;
-        for (String id : topologicalOrder(spec)) {
-            Step step = spec.steps().stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElseThrow();
-            if (stopped || step.dependsOn().stream().anyMatch(dependency -> !"SUCCEEDED".equals(statuses.get(dependency)))) {
-                statuses.put(id, "SKIPPED");
-                log(id + " SKIPPED");
-                continue;
-            }
-            try {
-                Map<String, Object> parameters = resolveParameters(step.parameters(), completed);
-                parameters = resolveProjectPaths(step.toolId(), parameters, registry, project);
-                ToolRequest request = new ToolRequest(step.toolId(), parameters);
-                ValidationResult validation = execution.validate(request);
-                if (!validation.valid()) {
-                    throw new IllegalStateException(validation.issues().toString());
-                }
-                SwingUtilities.invokeLater(() -> log(id + " RUNNING"));
-                String runId = execution.submit(project, request);
-                JobRecord job = waitFor(execution, runId);
-                if (job.status() != JobStatus.SUCCEEDED) {
-                    throw new IllegalStateException(job.errorMessage() == null
-                            ? job.status().name() : job.errorMessage());
-                }
-                StepOutput output = readOutput(job);
-                completed.put(id, output);
-                statuses.put(id, "SUCCEEDED");
-                SwingUtilities.invokeLater(() -> log(id + " SUCCEEDED (" + runId.substring(0, 8) + ")"));
-            } catch (Exception ex) {
-                statuses.put(id, "FAILED");
-                SwingUtilities.invokeLater(() -> log(id + " FAILED: " + ex.getMessage()));
-                if (!spec.continueOnError()) {
-                    stopped = true;
+        Object steps = result.get("steps");
+        if (steps instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> step) {
+                    statuses.put(String.valueOf(step.get("id")), String.valueOf(step.get("status")));
                 }
             }
         }
-        long succeeded = statuses.values().stream().filter("SUCCEEDED"::equals).count();
-        long failed = statuses.values().stream().filter("FAILED"::equals).count();
-        long skipped = statuses.values().stream().filter("SKIPPED"::equals).count();
+        long succeeded = number(result.get("succeeded"));
+        long failed = number(result.get("failed"));
+        long skipped = number(result.get("skipped"));
         SwingUtilities.invokeLater(() -> {
             canvas.setStatuses(statuses);
             status.setText(session.language().text("workflows.status.finished",
@@ -510,23 +490,46 @@ final class WorkflowPanel extends JPanel {
         });
     }
 
+    private static long number(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
+    }
+
+    private static io.opentools.core.workflow.WorkflowSpec coreSpec(WorkflowSpec spec) {
+        List<io.opentools.core.workflow.WorkflowStep> steps = new ArrayList<>();
+        for (Step step : spec.steps()) {
+            steps.add(new io.opentools.core.workflow.WorkflowStep(
+                    step.id(), step.toolId(), step.parameters(), step.dependsOn()));
+        }
+        return new io.opentools.core.workflow.WorkflowSpec(
+                spec.name(), spec.continueOnError(), steps);
+    }
+
     private static Map<String, Object> resolveProjectPaths(
-            String toolId,
+            ToolDescriptor descriptor,
             Map<String, Object> parameters,
-            ToolRegistry registry,
             Project project
     ) {
-        var tool = registry.find(toolId).orElse(null);
-        if (tool == null) {
-            return parameters;
-        }
         Map<String, Object> resolved = new LinkedHashMap<>(parameters);
-        for (ToolParameter parameter : tool.descriptor().parameters()) {
+        for (ToolParameter parameter : descriptor.parameters()) {
+            Object value = resolved.get(parameter.id());
+            if (parameter.type() == ParameterType.FILES && value instanceof List<?> list) {
+                List<String> paths = new ArrayList<>();
+                for (Object item : list) {
+                    if (!(item instanceof String text) || text.isBlank()) {
+                        continue;
+                    }
+                    Path path = Path.of(text);
+                    paths.add(path.isAbsolute()
+                            ? path.toString()
+                            : project.root().resolve(path).normalize().toString());
+                }
+                resolved.put(parameter.id(), paths);
+                continue;
+            }
             if (parameter.type() != ParameterType.FILE && parameter.type() != ParameterType.OUTPUT_FILE) {
                 continue;
             }
-            Object value = resolved.get(parameter.id());
-            if (!(value instanceof String text) || text.isBlank() || text.contains("${")) {
+            if (!(value instanceof String text) || text.isBlank()) {
                 continue;
             }
             Path path = Path.of(text);
@@ -535,97 +538,6 @@ final class WorkflowPanel extends JPanel {
             }
         }
         return resolved;
-    }
-
-    private static JobRecord waitFor(ToolExecutionService execution, String runId) throws Exception {
-        JobRecord job = execution.find(runId);
-        long deadline = System.nanoTime() + 3_600_000_000_000L;
-        while ((job.status() == JobStatus.QUEUED || job.status() == JobStatus.RUNNING)
-                && System.nanoTime() < deadline) {
-            Thread.sleep(200);
-            job = execution.find(runId);
-        }
-        return job;
-    }
-
-    private static StepOutput readOutput(JobRecord job) throws Exception {
-        Path result = job.runDirectory().resolve("result.json");
-        JsonNode root = JSON.readTree(result.toFile());
-        List<String> outputs = new ArrayList<>();
-        for (JsonNode artifact : root.path("artifacts")) {
-            String path = artifact.path("path").asText("");
-            if (!path.isBlank()) {
-                outputs.add(path);
-            }
-        }
-        Map<String, Object> metrics = JSON.convertValue(
-                root.path("metrics"), new TypeReference<Map<String, Object>>() {
-                });
-        return new StepOutput(job.runId(), List.copyOf(outputs), Map.copyOf(metrics));
-    }
-
-    private static Map<String, Object> resolveParameters(
-            Map<String, Object> parameters,
-            Map<String, StepOutput> completed
-    ) throws Exception {
-        Map<String, Object> resolved = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : parameters.entrySet()) {
-            resolved.put(entry.getKey(), resolveValue(entry.getValue(), completed));
-        }
-        return resolved;
-    }
-
-    private static Object resolveValue(Object value, Map<String, StepOutput> completed) throws Exception {
-        if (value instanceof String text) {
-            return resolveText(text, completed);
-        }
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> copy = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                copy.put(String.valueOf(entry.getKey()), resolveValue(entry.getValue(), completed));
-            }
-            return copy;
-        }
-        if (value instanceof List<?> list) {
-            List<Object> copy = new ArrayList<>();
-            for (Object item : list) {
-                copy.add(resolveValue(item, completed));
-            }
-            return copy;
-        }
-        return value;
-    }
-
-    private static String resolveText(String text, Map<String, StepOutput> completed) throws Exception {
-        Matcher matcher = PLACEHOLDER.matcher(text);
-        StringBuilder result = new StringBuilder();
-        while (matcher.find()) {
-            StepOutput output = completed.get(matcher.group(1));
-            if (output == null) {
-                throw new IllegalStateException("Dependency has not succeeded: " + matcher.group(1));
-            }
-            String expression = matcher.group(2);
-            String replacement;
-            if (expression.equals("runId")) {
-                replacement = output.runId();
-            } else if (expression.startsWith("metric.")) {
-                Object value = output.metrics().get(expression.substring("metric.".length()));
-                if (value == null) throw new IllegalStateException("Missing metric: " + expression);
-                replacement = String.valueOf(value);
-            } else {
-                int index = 0;
-                if (expression.startsWith("output[")) {
-                    index = Integer.parseInt(expression.substring(7, expression.length() - 1));
-                }
-                if (index < 0 || index >= output.outputs().size()) {
-                    throw new IllegalStateException("Missing artifact: " + expression);
-                }
-                replacement = output.outputs().get(index);
-            }
-            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(result);
-        return result.toString();
     }
 
     private void log(String message) {
@@ -643,48 +555,12 @@ final class WorkflowPanel extends JPanel {
     }
 
     static List<String> topologicalOrder(WorkflowSpec spec) {
-        Map<String, Step> byId = new LinkedHashMap<>();
-        for (Step step : spec.steps()) {
-            if (step.id() == null || step.id().isBlank()) {
-                throw new IllegalArgumentException("Every step needs an id.");
-            }
-            if (byId.put(step.id(), step) != null) {
-                throw new IllegalArgumentException("Duplicate step id: " + step.id());
-            }
+        try {
+            return WorkflowRunner.order(coreSpec(spec));
+        } catch (io.opentools.core.workflow.WorkflowException ex) {
+            throw new IllegalArgumentException(ex.getMessage(), ex);
         }
-        Map<String, Integer> indegree = new LinkedHashMap<>();
-        Map<String, List<String>> children = new LinkedHashMap<>();
-        for (Step step : spec.steps()) {
-            indegree.put(step.id(), step.dependsOn().size());
-            children.put(step.id(), new ArrayList<>());
-        }
-        for (Step step : spec.steps()) {
-            for (String dependency : step.dependsOn()) {
-                if (!byId.containsKey(dependency)) {
-                    throw new IllegalArgumentException("Unknown dependency: " + dependency);
-                }
-                children.get(dependency).add(step.id());
-            }
-        }
-        Deque<String> ready = new ArrayDeque<>();
-        for (Step step : spec.steps()) {
-            if (indegree.get(step.id()) == 0) ready.add(step.id());
-        }
-        List<String> order = new ArrayList<>();
-        while (!ready.isEmpty()) {
-            String id = ready.removeFirst();
-            order.add(id);
-            for (String child : children.get(id)) {
-                int remaining = indegree.merge(child, -1, Integer::sum);
-                if (remaining == 0) ready.addLast(child);
-            }
-        }
-        if (order.size() != byId.size()) {
-            throw new IllegalArgumentException("Workflow contains a cycle.");
-        }
-        return order;
     }
-
     public record WorkflowSpec(String name, boolean continueOnError, List<Step> steps) {
         public WorkflowSpec {
             name = name == null || name.isBlank() ? "workflow" : name;

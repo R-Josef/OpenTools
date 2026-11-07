@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -48,7 +49,10 @@ public final class GxfMergeSplitTool extends AbstractOpenTool {
                             "Safety bound for records buffered in SPLIT mode.",
                             2_000_000, 1, 100_000_000),
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)
-            )
+            ),
+            List.of(OutputPort.optional("merged", "Merged annotation", "text/plain"),
+                    OutputPort.many("parts", "Annotation part", "text/plain"),
+                    OutputPort.optional("manifest", "Split manifest", "text/tab-separated-values"))
     );
 
     @Override
@@ -132,7 +136,7 @@ public final class GxfMergeSplitTool extends AbstractOpenTool {
                         List.of("Files", Long.toString(totals[0])),
                         List.of("Records", Long.toString(totals[1]))
                 )),
-                List.of(new OutputArtifact(output, "Merged annotation", "text/plain")),
+                List.of(new OutputArtifact(output, "Merged annotation", "text/plain", "merged")),
                 Map.of("files", totals[0], "records", totals[1])
         );
     }
@@ -176,7 +180,7 @@ public final class GxfMergeSplitTool extends AbstractOpenTool {
                         GxfWriter.write(writer, record);
                     }
                 });
-                artifacts.add(new OutputArtifact(output, "Annotation part: " + entry.getKey(), "text/plain"));
+                artifacts.add(new OutputArtifact(output, "Annotation part: " + entry.getKey(), "text/plain", "parts"));
                 rows.add(List.of(entry.getKey(), output.toString(), Integer.toString(entry.getValue().size())));
                 report.write(escape(entry.getKey()));
                 report.write('\t');
@@ -186,7 +190,7 @@ public final class GxfMergeSplitTool extends AbstractOpenTool {
                 report.newLine();
             }
         }
-        artifacts.add(new OutputArtifact(manifest, "Split manifest", "text/tab-separated-values"));
+        artifacts.add(new OutputArtifact(manifest, "Split manifest", "text/tab-separated-values", "manifest"));
         context.progress(1.0, "Annotation split completed");
         long records = groups.values().stream().mapToLong(List::size).sum();
         return new ToolResult(

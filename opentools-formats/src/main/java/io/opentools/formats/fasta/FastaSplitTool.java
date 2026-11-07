@@ -3,6 +3,7 @@ package io.opentools.formats.fasta;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -43,7 +44,8 @@ public final class FastaSplitTool extends AbstractOpenTool {
                     ),
                     ToolParameter.optionalDirectory("outputDirectory", "Output directory", "Leave blank to save parts inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing existing part files.", false)
-            )
+            ),
+            List.of(OutputPort.many("parts", "FASTA part", "text/x-fasta"))
     );
 
     @Override
@@ -88,7 +90,7 @@ public final class FastaSplitTool extends AbstractOpenTool {
                         );
                     }
                     writer = Files.newBufferedWriter(partFile, StandardCharsets.UTF_8);
-                    artifacts.add(new OutputArtifact(partFile, "FASTA part " + part, "text/x-fasta"));
+                    artifacts.add(new OutputArtifact(partFile, "FASTA part " + part, "text/x-fasta", "parts"));
                     part++;
                     recordsInPart = 0;
                 }

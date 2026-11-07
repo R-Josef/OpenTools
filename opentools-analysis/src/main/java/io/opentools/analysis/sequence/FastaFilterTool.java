@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -70,7 +71,9 @@ public final class FastaFilterTool extends AbstractOpenTool {
                             "Leave blank to save inside the run directory. A .gz suffix enables gzip output."),
                     ToolParameter.bool("overwrite", "Overwrite output",
                             "Allow replacing an existing custom output file.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fasta", "Filtered FASTA", "text/x-fasta"),
+                    OutputPort.one("report", "Filter report", "text/tab-separated-values"))
     );
 
     @Override
@@ -226,8 +229,8 @@ public final class FastaFilterTool extends AbstractOpenTool {
                 List.of(filtered),
                 new ResultTable(List.of("Metric", "Value"), rows),
                 List.of(
-                        new OutputArtifact(output, "Filtered FASTA", mediaType(output)),
-                        new OutputArtifact(report, "Filter report", "text/tab-separated-values")
+                        new OutputArtifact(output, "Filtered FASTA", mediaType(output), "fasta"),
+                        new OutputArtifact(report, "Filter report", "text/tab-separated-values", "report")
                 ),
                 metrics
         );

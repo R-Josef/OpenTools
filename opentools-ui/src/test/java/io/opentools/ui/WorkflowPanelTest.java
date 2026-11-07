@@ -16,7 +16,7 @@ final class WorkflowPanelTest {
                   "name": "demo",
                   "steps": [
                     {"id": "b", "toolId": "table.preview",
-                     "parameters": {"input": "${a.output}"}, "dependsOn": ["a"]},
+                     "parameters": {"input": {"$output": "a.out"}}},
                     {"id": "a", "toolId": "fasta.stats", "parameters": {"input": "data.fa"}}
                   ]
                 }

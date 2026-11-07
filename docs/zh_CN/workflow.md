@@ -17,28 +17,44 @@
     {
       "id": "preview",
       "toolId": "table.preview",
-      "parameters": {"input": "${stats.output}"},
-      "dependsOn": ["stats"]
+      "parameters": {"input": {"$output": "stats.out"}}
     }
   ]
 }
 ```
 
 - `id` 必填且在同一工作流内唯一。
-- `dependsOn` 可选；省略或空列表表示可以立即运行。
+- `dependsOn` 可选；产物和指标引用会自动建立依赖。
 - `parameters` 的参数 ID 与取值类型与 `tools describe <tool-id>` 一致。
 - 相对路径按项目根解析；工作区策略仍会拒绝项目或已配置根之外的路径。
 
-## 占位符
+## 产物引用
 
-| 占位符 | 含义 |
+每个工具声明命名输出端口。下游步骤用结构化 JSON 对象把端口绑定到参数，不再使用字符串模板。
+
+| 引用 | 含义 |
 | --- | --- |
-| `${step.output}` | 该步骤产生的第一个产物路径 |
-| `${step.output[0]}` | 按零基下标选择产物 |
-| `${step.metric.KEY}` | 该步骤结果指标中的数值或文本 |
-| `${step.runId}` | 被引用步骤的运行 ID |
+| `{"$output": "step.port"}` | 单产物端口的唯一文件；绑定到 `FILES` 参数时表示全部文件 |
+| `{"$output": "step.port", "index": 0}` | 多产物端口中按零基下标选择一个文件 |
+| `{"$output": "step.port", "missing": "omit"}` | 可选端口未产出时省略该参数 |
+| `{"$metric": "step.key"}` | 该步骤结果指标中的数值或文本 |
+| `{"$runId": "step"}` | 被引用步骤的运行 ID |
 
-占位符只在被引用步骤成功后可用。步骤不存在、依赖失败、产物或指标缺失时，该步骤以结构化错误结束。
+每个引用都会自动建立依赖。只有不存在数据引用的顺序约束才需要写 `dependsOn`。
+
+引用在参数校验前解析。步骤不存在、依赖失败、端口未声明、产物缺失、多文件端口绑定到单文件参数或指标缺失时，该步骤以结构化错误结束。
+
+多文件端口可以整体绑定到 `FILES` 参数：
+
+```json
+{"reads": {"$output": "split.parts"}}
+```
+
+单文件则加下标：
+
+```json
+{"input": {"$output": "split.parts", "index": 0}}
+```
 
 ## 执行规则
 
@@ -54,7 +70,7 @@
 opentools --project C:\work\project workflow run C:\work\project\workflow.json --json
 ```
 
-JSON 响应包含逐步骤状态和产物。步骤失败退出码为 4；工作流结构错误按错误类型返回 2 或 4。
+JSON 响应包含逐步骤状态和命名产物。步骤失败退出码为 4；工作流结构错误按错误类型返回 2 或 4。
 
 ## MCP
 
@@ -76,7 +92,7 @@ MCP 返回相同的逐步骤结构。需要自定义调度逻辑时，可以继�
 - **校验**：解析 JSON，检查重复 ID、缺失依赖和循环，然后重绘节点图。
 - 可视化编辑与 JSON 编辑保持同步；JSON 仍是唯一来源。
 - **保存**：写入当前项目的 `workflows/<name>.json`，左侧列表会显示已保存文件。
-- **运行**：按顺序执行步骤，占位符、失败策略、参数校验和作业记录与 CLI/MCP 一致。
+- **运行**：按顺序执行步骤，产物引用、失败策略、参数校验和作业记录与 CLI/MCP 一致。
 - 运行日志和节点颜色显示 `SUCCEEDED`、`FAILED`、`SKIPPED`。
 
 GUI 运行器有意采用顺序执行；脚本化或远程执行请使用 CLI/MCP。JSON 始终是

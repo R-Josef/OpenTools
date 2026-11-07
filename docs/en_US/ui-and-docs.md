@@ -53,6 +53,9 @@ the article wraps without overlapping controls.
   when none exists.
 - The Jobs page puts **View result** beside **Refresh**. With a selected job it
   opens the Results page and selects that run.
+- The Results page adds an **Outputs** tab listing each declared output port,
+  its file path, and an **Open** action that uses the system default program.
+  Executable and script outputs require confirmation first.
 
 ## Test expectations
 

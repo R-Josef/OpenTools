@@ -3,6 +3,7 @@ package io.opentools.external.annotation;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -36,6 +37,10 @@ public final class MemeResultTool extends AbstractOpenTool {
                             "Leave blank to save mast-hits.tsv in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output",
                             "Allow replacing existing outputs.", false)
+            ),
+            List.of(
+                    OutputPort.primary("motifs", "MEME motifs", "text/tab-separated-values"),
+                    OutputPort.one("hits", "MAST hits", "text/tab-separated-values")
             )
     );
 
@@ -93,8 +98,8 @@ public final class MemeResultTool extends AbstractOpenTool {
                         List.of("MAST hits", Integer.toString(hits.size()))
                 )),
                 List.of(
-                        new OutputArtifact(motifOutput, "MEME motifs", "text/tab-separated-values"),
-                        new OutputArtifact(hitOutput, "MAST hits", "text/tab-separated-values")
+                        new OutputArtifact(motifOutput, "MEME motifs", "text/tab-separated-values", "motifs"),
+                        new OutputArtifact(hitOutput, "MAST hits", "text/tab-separated-values", "hits")
                 ),
                 metrics
         );

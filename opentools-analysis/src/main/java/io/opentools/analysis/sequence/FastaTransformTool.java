@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -99,7 +100,9 @@ public final class FastaTransformTool extends AbstractOpenTool {
                             "Leave blank to save inside the run directory. A .gz suffix enables gzip output."),
                     ToolParameter.bool("overwrite", "Overwrite output",
                             "Allow replacing an existing custom output file.", false)
-            )
+            ),
+            List.of(OutputPort.primary("fasta", "Transformed FASTA", "text/x-fasta"),
+                    OutputPort.one("report", "Transform report", "text/tab-separated-values"))
     );
 
     @Override
@@ -227,8 +230,8 @@ public final class FastaTransformTool extends AbstractOpenTool {
                 List.of(totals[3]),
                 table,
                 List.of(
-                        new OutputArtifact(output, "Transformed FASTA", mediaType(output)),
-                        new OutputArtifact(report, "Transform report", "text/tab-separated-values")
+                        new OutputArtifact(output, "Transformed FASTA", mediaType(output), "fasta"),
+                        new OutputArtifact(report, "Transform report", "text/tab-separated-values", "report")
                 ),
                 metrics
         );

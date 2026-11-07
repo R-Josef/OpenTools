@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -44,7 +45,9 @@ public final class GxfInspectTool extends AbstractOpenTool {
                             "Record malformed lines in the summary instead of failing the whole inspection.", true),
                     ToolParameter.optionalOutputFile("output", "Output prefix", "Optional TSV file. Companion feature-type output is written beside it."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing existing custom output files.", false)
-            )
+            ),
+            List.of(OutputPort.primary("summary", "GXF summary", "text/tab-separated-values"),
+                    OutputPort.one("types", "GXF feature types", "text/tab-separated-values"))
     );
 
     @Override
@@ -140,8 +143,8 @@ public final class GxfInspectTool extends AbstractOpenTool {
                 List.of(sequenceIds.size(), featureTypes.size()),
                 new ResultTable(List.of("Metric", "Value"), rows),
                 List.of(
-                        new OutputArtifact(output, "GXF summary", "text/tab-separated-values"),
-                        new OutputArtifact(typeOutput, "GXF feature types", "text/tab-separated-values")
+                        new OutputArtifact(output, "GXF summary", "text/tab-separated-values", "summary"),
+                        new OutputArtifact(typeOutput, "GXF feature types", "text/tab-separated-values", "types")
                 ),
                 metrics
         );

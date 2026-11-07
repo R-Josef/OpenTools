@@ -3,6 +3,7 @@ package io.opentools.visualization.tools;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -54,7 +55,9 @@ public final class VennTool extends AbstractOpenTool {
                     ToolParameter.bool("exportData", "Export intersections", "Write exact intersection counts as TSV.", true),
                     ToolParameter.optionalOutputFile("output", "Output prefix", "Optional base path for plot and image outputs."),
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing custom output files.", false)
-            )
+            ),
+            PlotOutputs.with(OutputPort.optional("intersections", "Exact set intersections",
+                    "text/tab-separated-values"))
     );
 
     @Override
@@ -149,7 +152,7 @@ public final class VennTool extends AbstractOpenTool {
         );
         List<OutputArtifact> artifacts = new ArrayList<>(rendered.artifacts());
         if (request.bool("exportData")) {
-            artifacts.add(new OutputArtifact(intersectionTable, "Exact set intersections", "text/tab-separated-values"));
+            artifacts.add(new OutputArtifact(intersectionTable, "Exact set intersections", "text/tab-separated-values", "intersections"));
         }
         int totalUnion = parsed.setNames().size() == 0 ? 0
                 : parsed.intersections().stream().mapToInt(VennData.Intersection::count).sum();
