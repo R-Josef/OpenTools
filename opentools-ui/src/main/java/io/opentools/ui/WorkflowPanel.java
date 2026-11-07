@@ -24,9 +24,11 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JViewport;
 import javax.swing.ListSelectionModel;
+import javax.swing.table.DefaultTableModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -46,6 +48,8 @@ import java.awt.geom.QuadCurve2D;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,6 +89,15 @@ final class WorkflowPanel extends JPanel {
     private final JTextArea problemArea = new JTextArea(6, 40);
     private final JTabbedPane bottomTabs = new JTabbedPane();
     private final JTabbedPane editorViews = new JTabbedPane();
+    private final DefaultTableModel historyModel = new DefaultTableModel(
+            new Object[]{"Run", "Time", "Succeeded", "Failed", "Skipped", "Steps"}, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable historyTable = new JTable(historyModel);
+    private int runSequence;
     private final JTextArea stepDetails = new JTextArea(9, 30);
     private final JLabel stepElapsed = new JLabel(" ");
     private final JButton openStepRun = new JButton();
@@ -94,6 +107,7 @@ final class WorkflowPanel extends JPanel {
     private final JList<String> saved = new JList<>();
     private final JLabel status = new JLabel();
     private final JButton run = new JButton("Run");
+    private final JButton runFrom = new JButton();
     private final JButton cancel = new JButton();
     private volatile WorkflowRunner activeRunner;
     private final JButton addStep = new JButton();
@@ -126,6 +140,8 @@ final class WorkflowPanel extends JPanel {
         JButton delete = new JButton(session.language().text("workflows.delete", "Delete"));
         JButton validate = new JButton(session.language().text("workflows.validate", "Validate"));
         run.setText(session.language().text("workflows.run", "Run"));
+        runFrom.setText(session.language().text("workflows.run_from", "Run from here"));
+        runFrom.setEnabled(false);
         cancel.setText(session.language().text("workflows.cancel", "Cancel"));
         cancel.setEnabled(false);
         addStep.setText(session.language().text("workflows.add_step", "Add step"));
@@ -138,6 +154,7 @@ final class WorkflowPanel extends JPanel {
         workflowActions.add(delete);
         workflowActions.add(validate);
         workflowActions.add(run);
+        workflowActions.add(runFrom);
         workflowActions.add(cancel);
         stepActions.add(addStep);
         stepActions.add(editStep);
@@ -240,6 +257,11 @@ final class WorkflowPanel extends JPanel {
         problemScroll.setBorder(BorderFactory.createEmptyBorder());
         bottomTabs.addTab(session.language().text("workflows.log", "Run log"), logScroll);
         bottomTabs.addTab(session.language().text("workflows.problems", "Problems"), problemScroll);
+        historyTable.setFillsViewportHeight(true);
+        historyTable.setRowHeight(24);
+        JScrollPane historyScroll = new JScrollPane(historyTable);
+        historyScroll.setBorder(BorderFactory.createEmptyBorder());
+        bottomTabs.addTab(session.language().text("workflows.history", "History"), historyScroll);
         JPanel bottom = new JPanel(new BorderLayout(0, 8));
         bottom.add(bottomTabs, BorderLayout.CENTER);
         add(bottom, BorderLayout.SOUTH);
@@ -250,6 +272,7 @@ final class WorkflowPanel extends JPanel {
             current = null;
             currentWorkflowPath = null;
             canvas.clearPositions();
+            clearHistory();
             editorViews.setSelectedIndex(0);
             status.setText(session.language().text("workflows.status.new", "New workflow template loaded."));
         });
@@ -257,6 +280,7 @@ final class WorkflowPanel extends JPanel {
         delete.addActionListener(ignored -> deleteWorkflow());
         validate.addActionListener(ignored -> validateWorkflow(true));
         run.addActionListener(ignored -> runWorkflow());
+        runFrom.addActionListener(ignored -> runFromSelected());
         cancel.addActionListener(ignored -> cancelWorkflow());
         addStep.addActionListener(ignored -> addStep());
         editStep.addActionListener(ignored -> editStep());
@@ -267,6 +291,7 @@ final class WorkflowPanel extends JPanel {
                     "workflows.selected", "Selected: {0}", id));
             editStep.setEnabled(id != null);
             deleteStep.setEnabled(id != null);
+            runFrom.setEnabled(id != null);
             showStepDetails(id);
         });
         canvas.setConnectionListener(connection -> connectSteps(connection.sourceId(), connection.targetId()));
@@ -276,6 +301,7 @@ final class WorkflowPanel extends JPanel {
 
     void rebind() {
         saved.clearSelection();
+        clearHistory();
         refreshSaved();
         preview();
         editorViews.setSelectedIndex(0);
@@ -308,6 +334,7 @@ final class WorkflowPanel extends JPanel {
         }
         try {
             currentWorkflowPath = session.project().root().resolve("workflows").resolve(name + ".json");
+            clearHistory();
             editor.setText(Files.readString(currentWorkflowPath, StandardCharsets.UTF_8));
             preview();
             loadLayout(currentWorkflowPath);
@@ -414,9 +441,9 @@ final class WorkflowPanel extends JPanel {
             WorkflowSpec spec = parse(editor.getText());
             List<WorkflowProblem> problems = WorkflowRunner.problems(coreSpec(spec), session.registry());
             current = spec;
-            clearRunState();
             canvas.setSpec(spec);
             updateCanvasPorts(spec);
+            refreshCanvasStatuses();
             applyProblems(problems);
             if (!problems.isEmpty()) {
                 if (updateStatus) {
@@ -727,11 +754,53 @@ final class WorkflowPanel extends JPanel {
         if (!validateWorkflow(true)) {
             return;
         }
+        startRun(current, Map.of(), null);
+    }
+
+    private void runFromSelected() {
+        if (selectedId == null || current == null) {
+            return;
+        }
+        if (!validateWorkflow(true)) {
+            return;
+        }
         WorkflowSpec spec = current;
+        Map<String, StepOutput> seed = new LinkedHashMap<>();
+        try {
+            WorkflowRunner reader = new WorkflowRunner(
+                    session.registry(), session.execution(), session.project());
+            for (String id : WorkflowRunner.upstreamSteps(coreSpec(spec), selectedId)) {
+                Step source = findStep(id);
+                Map<String, Object> result = stepResults.get(id);
+                String status = result == null ? "" : String.valueOf(result.getOrDefault("status", ""));
+                String runId = result == null ? "" : String.valueOf(result.getOrDefault("runId", ""));
+                if (source == null || !"SUCCEEDED".equals(status) || runId.isBlank()) {
+                    throw new IllegalStateException(language(
+                            "workflows.run_from.upstream",
+                            "Upstream step {0} has no successful run to reuse.", id));
+                }
+                ToolDescriptor descriptor = session.registry().find(source.toolId())
+                        .orElseThrow(() -> new IllegalStateException("Tool is no longer registered: " + source.toolId()))
+                        .descriptor();
+                seed.put(id, reader.readStepOutput(runId, descriptor));
+            }
+            startRun(spec, seed, selectedId);
+        } catch (Exception ex) {
+            status.setText(ex.getMessage());
+            log("RUN FROM FAILED: " + ex.getMessage());
+        }
+    }
+
+    private void startRun(WorkflowSpec spec, Map<String, StepOutput> seed, String startStepId) {
         run.setEnabled(false);
+        runFrom.setEnabled(false);
         editor.setEnabled(false);
         log.setText("");
-        clearRunState();
+        if (startStepId == null) {
+            clearRunState();
+        } else {
+            refreshCanvasStatuses();
+        }
         ToolExecutionService execution = session.execution();
         ToolRegistry registry = session.registry();
         Project project = session.project();
@@ -762,9 +831,17 @@ final class WorkflowPanel extends JPanel {
                             public void stepFinished(String id, String status) {
                                 SwingUtilities.invokeLater(() -> log(id + " " + status));
                             }
-                        }
+                        },
+                        seed,
+                        startStepId
                 );
-                SwingUtilities.invokeLater(() -> applyResult(result));
+                SwingUtilities.invokeLater(() -> {
+                    if (startStepId == null) {
+                        applyResult(result);
+                    } else {
+                        applyPartialResult(result, startStepId);
+                    }
+                });
             } catch (Exception ex) {
                 SwingUtilities.invokeLater(() -> {
                     status.setText(session.language().text("workflows.status.invalid",
@@ -776,6 +853,7 @@ final class WorkflowPanel extends JPanel {
                     activeRunner = null;
                     cancel.setEnabled(false);
                     run.setEnabled(true);
+                    runFrom.setEnabled(selectedId != null);
                     editor.setEnabled(true);
                 });
             }
@@ -810,9 +888,68 @@ final class WorkflowPanel extends JPanel {
         long succeeded = number(result.get("succeeded"));
         long failed = number(result.get("failed"));
         long skipped = number(result.get("skipped"));
+        recordHistory(result, null);
         status.setText(session.language().text("workflows.status.finished",
                 "Workflow finished: {0} succeeded, {1} failed, {2} skipped.",
                 succeeded, failed, skipped));
+    }
+
+    private void recordHistory(Map<String, Object> result, String startStepId) {
+        runSequence++;
+        StringBuilder steps = new StringBuilder();
+        Object list = result.get("steps");
+        if (list instanceof List<?> values) {
+            for (Object item : values) {
+                Map<String, Object> step = stringMap(item);
+                if (step.isEmpty()) {
+                    continue;
+                }
+                if (!steps.isEmpty()) {
+                    steps.append("  ");
+                }
+                steps.append(step.get("id")).append(':').append(step.get("status"));
+            }
+        }
+        String label = "#" + runSequence + (startStepId == null ? "" : " ← " + startStepId);
+        historyModel.addRow(new Object[]{
+                label,
+                LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                number(result.get("succeeded")),
+                number(result.get("failed")),
+                number(result.get("skipped")),
+                steps.toString()
+        });
+        while (historyModel.getRowCount() > 20) {
+            historyModel.removeRow(0);
+        }
+    }
+
+    private void clearHistory() {
+        historyModel.setRowCount(0);
+        runSequence = 0;
+    }
+
+    private void applyPartialResult(Map<String, Object> result, String startStepId) {
+        Object steps = result.get("steps");
+        if (steps instanceof List<?> list) {
+            for (Object item : list) {
+                Map<String, Object> step = stringMap(item);
+                if (!step.isEmpty()) {
+                    stepResults.put(String.valueOf(step.get("id")), step);
+                }
+            }
+        }
+        refreshCanvasStatuses();
+        if (selectedId != null) {
+            showStepDetails(selectedId);
+        }
+        long succeeded = number(result.get("succeeded"));
+        long failed = number(result.get("failed"));
+        long skipped = number(result.get("skipped"));
+        recordHistory(result, startStepId);
+        status.setText(language("workflows.status.from_finished",
+                "Run from {0}: {1} succeeded, {2} failed, {3} skipped.",
+                startStepId, succeeded, failed, skipped));
     }
 
     private void refreshCanvasStatuses() {

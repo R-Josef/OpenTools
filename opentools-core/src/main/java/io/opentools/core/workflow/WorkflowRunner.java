@@ -239,6 +239,62 @@ public final class WorkflowRunner {
     }
 
     /**
+     * Returns all transitive upstream steps of one step.
+     *
+     * @param spec workflow definition
+     * @param stepId step to inspect
+     * @return upstream step ids
+     */
+    public static Set<String> upstreamSteps(WorkflowSpec spec, String stepId) {
+        Map<String, WorkflowStep> byId = byId(spec);
+        if (!byId.containsKey(stepId)) {
+            throw new WorkflowException("WORKFLOW_STEP_NOT_FOUND",
+                    "Workflow has no step named " + stepId + ".", "Choose an existing step.");
+        }
+        Set<String> result = new LinkedHashSet<>();
+        collectUpstream(stepId, byId, result);
+        return result;
+    }
+
+    private static void collectUpstream(
+            String stepId,
+            Map<String, WorkflowStep> byId,
+            Set<String> result
+    ) {
+        for (String dependency : dependencies(byId.get(stepId))) {
+            if (byId.containsKey(dependency) && result.add(dependency)) {
+                collectUpstream(dependency, byId, result);
+            }
+        }
+    }
+
+    private static Set<String> downstreamSteps(WorkflowSpec spec, String stepId) {
+        Map<String, WorkflowStep> byId = byId(spec);
+        Map<String, List<String>> children = new LinkedHashMap<>();
+        for (WorkflowStep step : spec.steps()) {
+            children.put(step.id(), new ArrayList<>());
+        }
+        for (WorkflowStep step : spec.steps()) {
+            for (String dependency : dependencies(step)) {
+                children.computeIfAbsent(dependency, ignored -> new ArrayList<>()).add(step.id());
+            }
+        }
+        Set<String> result = new LinkedHashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(stepId);
+        while (!queue.isEmpty()) {
+            String id = queue.removeFirst();
+            if (!result.add(id)) {
+                continue;
+            }
+            for (String child : children.getOrDefault(id, List.of())) {
+                queue.addLast(child);
+            }
+        }
+        return result;
+    }
+
+    /**
      * Runs a workflow.
      *
      * @param spec workflow definition
@@ -252,15 +308,61 @@ public final class WorkflowRunner {
             ParameterNormalizer normalizer,
             Listener listener
     ) throws Exception {
+        return run(spec, normalizer, listener, Map.of(), null);
+    }
+
+    /**
+     * Runs a workflow from one step, using already-completed outputs for its
+     * upstream dependencies.
+     *
+     * @param spec workflow definition
+     * @param normalizer optional parameter normalizer
+     * @param listener optional lifecycle listener
+     * @param seed outputs of upstream steps that must not run again
+     * @param startStepId first step to run, or {@code null} for the whole workflow
+     * @return per-step status, run ids, outputs, and metrics for the executed steps
+     * @throws Exception when a step cannot be prepared or executed
+     */
+    public Map<String, Object> run(
+            WorkflowSpec spec,
+            ParameterNormalizer normalizer,
+            Listener listener,
+            Map<String, StepOutput> seed,
+            String startStepId
+    ) throws Exception {
         validate(spec, registry);
         Map<String, WorkflowStep> byId = byId(spec);
+        Map<String, StepOutput> seeded = seed == null ? Map.of() : seed;
+        if (startStepId != null && !byId.containsKey(startStepId)) {
+            throw new WorkflowException("WORKFLOW_STEP_NOT_FOUND",
+                    "Workflow has no step named " + startStepId + ".",
+                    "Choose an existing step.");
+        }
+        Set<String> runSet = startStepId == null
+                ? new LinkedHashSet<>(byId.keySet())
+                : downstreamSteps(spec, startStepId);
+        for (String id : runSet) {
+            for (String dependency : dependencies(byId.get(id))) {
+                if (!runSet.contains(dependency) && !seeded.containsKey(dependency)) {
+                    throw new WorkflowException("WORKFLOW_SEED_MISSING",
+                            "Running from " + startStepId + " needs outputs from upstream step " + dependency + ".",
+                            "Run the upstream step first, or start from an earlier step.");
+                }
+            }
+        }
         List<String> order = topologicalOrder(spec, byId);
-        Map<String, StepOutput> completed = new LinkedHashMap<>();
+        Map<String, StepOutput> completed = new LinkedHashMap<>(seeded);
         Map<String, String> statuses = new LinkedHashMap<>();
+        for (String seededId : seeded.keySet()) {
+            statuses.put(seededId, "SUCCEEDED");
+        }
         List<Map<String, Object>> stepResults = new ArrayList<>();
         boolean stopped = false;
 
         for (String id : order) {
+            if (!runSet.contains(id)) {
+                continue;
+            }
             WorkflowStep step = byId.get(id);
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("id", id);
@@ -348,16 +450,26 @@ public final class WorkflowRunner {
             }
         }
 
-        long succeeded = statuses.values().stream().filter("SUCCEEDED"::equals).count();
-        long failed = statuses.values().stream().filter("FAILED"::equals).count();
-        long skipped = statuses.values().stream().filter("SKIPPED"::equals).count();
+        long succeeded = runSet.stream()
+                .filter(id -> "SUCCEEDED".equals(statuses.get(id)))
+                .count();
+        long failed = runSet.stream()
+                .filter(id -> "FAILED".equals(statuses.get(id)))
+                .count();
+        long skipped = runSet.stream()
+                .filter(id -> "SKIPPED".equals(statuses.get(id)))
+                .count();
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("name", spec.name());
         response.put("continueOnError", spec.continueOnError());
-        response.put("total", spec.steps().size());
+        response.put("total", runSet.size());
         response.put("succeeded", succeeded);
         response.put("failed", failed);
         response.put("skipped", skipped);
+        response.put("seeded", seeded.size());
+        if (startStepId != null) {
+            response.put("startedFrom", startStepId);
+        }
         response.put("stoppedOnError", stopped);
         response.put("cancelled", cancelled.get());
         response.put("steps", stepResults);

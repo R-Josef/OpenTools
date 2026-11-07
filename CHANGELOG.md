@@ -35,6 +35,10 @@
   and remaining steps are skipped. Node labels show live step progress.
 - Step details can open the run folder, view the step log, and retry failed or
   cancelled steps.
+- Workflows can run from a selected step, reusing the successful outputs of its
+  upstream steps instead of rerunning them.
+- A History tab records recent workflow runs with counts and per-step statuses
+  for side-by-side comparison.
 
 ### Changed
 

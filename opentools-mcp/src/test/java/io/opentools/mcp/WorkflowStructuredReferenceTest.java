@@ -8,6 +8,7 @@ import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolParameter;
 import io.opentools.api.tool.ToolRequest;
 import io.opentools.api.tool.ToolResult;
+import io.opentools.core.workflow.StepOutput;
 import io.opentools.core.workflow.WorkflowRunner;
 import io.opentools.core.workflow.WorkflowSpec;
 import io.opentools.core.workflow.WorkflowStep;
@@ -55,6 +56,44 @@ final class WorkflowStructuredReferenceTest {
             Map<?, ?> split = (Map<?, ?>) steps.get(1);
             Map<?, ?> outputs = (Map<?, ?>) split.get("outputs");
             assertTrue(outputs.containsKey("parts"));
+        }
+    }
+
+    @Test
+    void runsFromSelectedStepWithSeededUpstreamOutput() throws Exception {
+        Path project = tempDir.resolve("project-from");
+        Files.createDirectories(project);
+        Path fasta = project.resolve("sample.fa");
+        Files.writeString(fasta, ">seq1\nACGT\n>seq2\nTGCA\n");
+
+        try (AutomationRuntime runtime = AutomationRuntime.open(project, tempDir, List.of())) {
+            WorkflowSpec spec = new WorkflowSpec("from", false, List.of(
+                    new WorkflowStep("stats", "fasta.stats",
+                            Map.of("input", fasta.toString()), List.of()),
+                    new WorkflowStep("split", "fasta.split",
+                            Map.of("input", fasta.toString(), "recordsPerFile", 1), List.of()),
+                    new WorkflowStep("preview", "table.preview",
+                            Map.of("input", Map.of("$output", "split.parts", "index", 0)), List.of())
+            ));
+            WorkflowRunner runner = new WorkflowRunner(
+                    runtime.registry(), runtime.execution(), runtime.project());
+            Map<String, Object> full = runner.run(spec, null, null);
+            assertEquals(3, ((Number) full.get("succeeded")).intValue());
+            Map<?, ?> stats = (Map<?, ?>) ((List<?>) full.get("steps")).get(0);
+            String statsRunId = String.valueOf(stats.get("runId"));
+            ToolDescriptor statsDescriptor = runtime.registry().find("fasta.stats")
+                    .orElseThrow().descriptor();
+            StepOutput seeded = runner.readStepOutput(statsRunId, statsDescriptor);
+
+            Map<String, Object> partial = runner.run(
+                    spec, null, null, Map.of("stats", seeded), "split");
+
+            assertEquals(2, ((Number) partial.get("total")).intValue());
+            assertEquals(2, ((Number) partial.get("succeeded")).intValue());
+            assertEquals(1, ((Number) partial.get("seeded")).intValue());
+            List<?> steps = (List<?>) partial.get("steps");
+            assertEquals("split", ((Map<?, ?>) steps.get(0)).get("id"));
+            assertEquals("preview", ((Map<?, ?>) steps.get(1)).get("id"));
         }
     }
 
