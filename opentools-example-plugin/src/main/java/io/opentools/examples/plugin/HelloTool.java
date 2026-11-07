@@ -2,6 +2,7 @@ package io.opentools.examples.plugin;
 
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -30,7 +31,8 @@ public final class HelloTool extends AbstractOpenTool {
                     "Message",
                     "Message written to the output file.",
                     "Hello from an OpenTools plugin."
-            ))
+            )),
+            List.of(OutputPort.primary("out", "Plugin message", "text/plain"))
     );
 
     @Override

@@ -3,6 +3,7 @@ package io.opentools.external.annotation;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -36,8 +37,8 @@ public final class EggnogImportTool extends AbstractOpenTool {
                     ToolParameter.requiredFile("input", "Input eggNOG table", "eggNOG-mapper annotation TSV with header."),
                     ToolParameter.optionalOutputFile("output", "Output TSV", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "eggNOG annotation", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

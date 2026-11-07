@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -38,8 +39,8 @@ public final class GxfGeneDensityTool extends AbstractOpenTool {
                     ToolParameter.requiredInteger("stepSize", "Step size", "Window step in bases.", 10_000, 1, 10_000_000),
                     ToolParameter.optionalOutputFile("output", "Density TSV", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Gene density", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

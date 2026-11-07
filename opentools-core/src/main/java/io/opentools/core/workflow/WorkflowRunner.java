@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentools.api.tool.Cardinality;
+import io.opentools.api.tool.InteractiveOpenTool;
 import io.opentools.api.tool.OpenTool;
 import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
@@ -156,13 +157,18 @@ public final class WorkflowRunner {
             if (step.id() == null || step.id().isBlank()) {
                 continue;
             }
-            boolean toolKnown = step.toolId() != null
-                    && !step.toolId().isBlank()
-                    && registry.find(step.toolId()).isPresent();
+            OpenTool tool = step.toolId() == null || step.toolId().isBlank()
+                    ? null
+                    : registry.find(step.toolId()).orElse(null);
+            boolean toolKnown = tool != null;
             if (!toolKnown) {
                 problems.add(new WorkflowProblem(step.id(), "TOOL_NOT_FOUND",
                         "Unknown tool: " + step.toolId(),
                         "Call tools list to discover available tool IDs."));
+            } else if (tool instanceof InteractiveOpenTool) {
+                problems.add(new WorkflowProblem(step.id(), "TOOL_NOT_WORKFLOW_CAPABLE",
+                        "Interactive tool cannot run as an automated workflow step: " + step.toolId(),
+                        "Choose a non-interactive tool for workflow execution."));
             }
             for (String dependency : safeDependencies(step.id(), step.parameters(), step.dependsOn(), problems)) {
                 if (!byId.containsKey(dependency)) {
@@ -380,7 +386,7 @@ public final class WorkflowRunner {
 
         Map<String, OutputValue> outputs = new LinkedHashMap<>();
         JsonNode outputsNode = root.path("outputs");
-        if (outputsNode.isObject()) {
+        if (outputsNode.isObject() && !outputsNode.isEmpty()) {
             outputsNode.fields().forEachRemaining(entry -> {
                 String port = entry.getKey();
                 JsonNode value = entry.getValue();

@@ -2,6 +2,7 @@ package io.opentools.analysis.sequence;
 
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -44,8 +45,8 @@ public final class SsrMiningTool extends AbstractOpenTool {
                     ToolParameter.optionalOutputFile("output", "Output TSV",
                             "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "SSR loci", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

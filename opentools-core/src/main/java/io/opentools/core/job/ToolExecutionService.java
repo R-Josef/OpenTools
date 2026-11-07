@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.opentools.api.tool.CancellationToken;
 import io.opentools.api.tool.Cardinality;
+import io.opentools.api.tool.InteractiveOpenTool;
 import io.opentools.api.tool.OpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
@@ -277,7 +278,10 @@ public final class ToolExecutionService implements AutoCloseable {
                 ToolResult result = tool.execute(request, context);
                 cancellation.throwIfCancelled();
 
-                OutputDocuments outputs = describeOutputs(tool.descriptor(), result.artifacts());
+                OutputDocuments outputs = describeOutputs(
+                        tool.descriptor(),
+                        result.artifacts(),
+                        tool instanceof InteractiveOpenTool);
                 String toolId = tool.descriptor().id();
                 Map<String, Object> resultDocument = new LinkedHashMap<>();
                 resultDocument.put("summary", result.summary());
@@ -288,7 +292,9 @@ public final class ToolExecutionService implements AutoCloseable {
                 resultDocument.put("detailArguments", result.detailArguments());
                 resultDocument.put("metrics", result.metrics());
                 resultDocument.put("table", result.table());
-                resultDocument.put("outputs", outputs.byPort());
+                if (!outputs.byPort().isEmpty()) {
+                    resultDocument.put("outputs", outputs.byPort());
+                }
                 resultDocument.put("artifacts", outputs.flat());
                 objectMapper.writeValue(queued.runDirectory().resolve("result.json").toFile(), resultDocument);
 
@@ -296,7 +302,9 @@ public final class ToolExecutionService implements AutoCloseable {
                 manifestResult.put("summary", result.summary());
                 manifestResult.put("summaryKey", "result." + toolId + ".summary");
                 manifestResult.put("metrics", result.metrics());
-                manifestResult.put("outputs", outputs.byPort());
+                if (!outputs.byPort().isEmpty()) {
+                    manifestResult.put("outputs", outputs.byPort());
+                }
                 manifestResult.put("artifacts", outputs.flat());
                 manifest.put("finishedAt", Instant.now().toString());
                 manifest.put("result", manifestResult);
@@ -396,8 +404,32 @@ public final class ToolExecutionService implements AutoCloseable {
         return version == null || version.isBlank() ? "development" : version;
     }
 
-    private OutputDocuments describeOutputs(ToolDescriptor descriptor, List<OutputArtifact> artifacts)
-            throws IOException {
+    private OutputDocuments describeOutputs(
+            ToolDescriptor descriptor,
+            List<OutputArtifact> artifacts,
+            boolean interactive
+    ) throws IOException {
+        if (descriptor.outputs().isEmpty()) {
+            List<Map<String, Object>> flat = new ArrayList<>();
+            if (!artifacts.isEmpty() && !interactive) {
+                throw new OpenToolException(
+                        "OUTPUT_PORTS_NOT_DECLARED",
+                        "Tool produced artifacts without declaring output ports.",
+                        "Declare the ports in ToolDescriptor.outputs."
+                );
+            }
+            OutputPort fallback = new OutputPort(
+                    OutputArtifact.DEFAULT_PORT,
+                    "Output",
+                    "application/octet-stream",
+                    Cardinality.OPTIONAL,
+                    true
+            );
+            for (OutputArtifact artifact : artifacts) {
+                flat.add(describeArtifact(artifact, fallback));
+            }
+            return new OutputDocuments(Map.of(), List.copyOf(flat));
+        }
         Map<String, OutputPort> ports = new LinkedHashMap<>();
         for (OutputPort port : descriptor.outputs()) {
             ports.put(port.id(), port);

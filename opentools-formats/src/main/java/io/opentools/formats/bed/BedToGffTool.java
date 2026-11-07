@@ -3,6 +3,7 @@ package io.opentools.formats.bed;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -32,8 +33,8 @@ public final class BedToGffTool extends AbstractOpenTool {
                     ToolParameter.string("source", "Source", "GFF3 source column.", "OpenTools"),
                     ToolParameter.optionalOutputFile("output", "Output GFF3", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "GFF3 annotation", "text/x-gff3")));
 
     @Override
     public ToolDescriptor descriptor() {

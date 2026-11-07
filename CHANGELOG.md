@@ -26,6 +26,11 @@
 - The workflow canvas supports drag-to-connect output ports, Ctrl+wheel zoom,
   middle-drag panning, and persists node positions in a `.layout.json` sidecar
   beside the saved workflow.
+- Every non-interactive built-in tool and the example Hello plugin now declares
+  its named output ports explicitly; single-output tools use `out`. Interactive
+  tools such as Coin Runner keep their result files but declare no workflow
+  outputs and cannot be used as automated workflow steps.
+- The Workflows page opens on the DAG view; the JSON editor is the second tab.
 
 ### Changed
 

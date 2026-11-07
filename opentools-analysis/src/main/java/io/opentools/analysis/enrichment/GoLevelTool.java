@@ -3,6 +3,7 @@ package io.opentools.analysis.enrichment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -44,8 +45,8 @@ public final class GoLevelTool extends AbstractOpenTool {
                     ToolParameter.optionalFile("termInfo", "Term information", "Optional term/name/namespace table."),
                     ToolParameter.optionalOutputFile("output", "Output TSV", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "GO term levels", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() { return DESCRIPTOR; }

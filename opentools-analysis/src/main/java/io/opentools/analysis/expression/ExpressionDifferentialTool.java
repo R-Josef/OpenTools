@@ -3,6 +3,7 @@ package io.opentools.analysis.expression;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
@@ -52,8 +53,8 @@ public final class ExpressionDifferentialTool extends AbstractOpenTool {
                             "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output",
                             "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Differential expression results", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

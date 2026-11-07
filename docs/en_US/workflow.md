@@ -63,6 +63,7 @@ For a single file, add an index:
 ## Execution rules
 
 - Steps run in topological order; cycles and unknown dependencies are rejected before any job starts.
+- Interactive tools cannot be automated workflow steps. Their result files remain available from the normal Results page, but they declare no workflow output ports.
 - A workflow contains at most 100 steps, and each step has a one-hour automation timeout.
 - With `continueOnError=false` (default), the first failure stops the workflow and remaining steps are marked `SKIPPED`.
 - With `continueOnError=true`, independent steps continue; steps that depend on a failed step are skipped.

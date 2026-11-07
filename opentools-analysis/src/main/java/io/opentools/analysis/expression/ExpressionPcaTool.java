@@ -3,6 +3,7 @@ package io.opentools.analysis.expression;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -41,8 +42,8 @@ public final class ExpressionPcaTool extends AbstractOpenTool {
                     ToolParameter.bool("log2", "Log2 transform input", "Apply log2(x+1) before PCA.", false),
                     ToolParameter.optionalOutputFile("output", "Output coordinates", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "PCA coordinates", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

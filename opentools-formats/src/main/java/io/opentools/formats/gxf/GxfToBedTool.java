@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -34,8 +35,8 @@ public final class GxfToBedTool extends AbstractOpenTool {
                             "Attribute used for BED column 4. AUTO prefers ID, transcript_id, gene_id, then Name.", "AUTO"),
                     ToolParameter.optionalOutputFile("output", "Output BED", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "BED annotation", "text/x-bed")));
 
     @Override
     public ToolDescriptor descriptor() {

@@ -3,6 +3,7 @@ package io.opentools.external.comparative;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -32,7 +33,8 @@ public final class KaksCalculateTool extends AbstractOpenTool {
                             "0 uses AUTO for large inputs; 1 disables parallel sequence pairs.",
                             0, 0, 64),
                     ToolParameter.optionalOutputFile("output", "Output TSV", "Leave blank to save in the run directory."),
-                    ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)));
+                    ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)),
+            List.of(OutputPort.primary("out", "Ka/Ks results", "text/tab-separated-values")));
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
     @Override public ValidationResult validate(ToolRequest request) {

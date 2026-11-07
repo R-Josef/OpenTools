@@ -3,6 +3,7 @@ package io.opentools.formats.table;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -54,8 +55,8 @@ public final class TablePreviewTool extends AbstractOpenTool {
                     ToolParameter.bool("countRows", "Count all rows", "Read the entire file to report total row count.", true),
                     ToolParameter.optionalOutputFile("output", "Preview TSV", "Leave blank to save inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Bounded table preview", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

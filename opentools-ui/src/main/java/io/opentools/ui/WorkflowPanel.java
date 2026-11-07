@@ -84,6 +84,7 @@ final class WorkflowPanel extends JPanel {
     private final JTextArea log = new JTextArea(8, 40);
     private final JTextArea problemArea = new JTextArea(6, 40);
     private final JTabbedPane bottomTabs = new JTabbedPane();
+    private final JTabbedPane editorViews = new JTabbedPane();
     private final JTextArea stepDetails = new JTextArea(9, 30);
     private final JLabel stepElapsed = new JLabel(" ");
     private final JButton openStepRun = new JButton();
@@ -206,12 +207,11 @@ final class WorkflowPanel extends JPanel {
         canvasView.add(canvasTools, BorderLayout.NORTH);
         canvasView.add(canvasScroll, BorderLayout.CENTER);
         canvasView.add(detailPanel, BorderLayout.EAST);
-        JTabbedPane views = new JTabbedPane();
-        views.addTab(session.language().text("workflows.editor", "Workflow JSON"), editorScroll);
-        views.addTab(session.language().text("workflows.preview", "DAG preview"), canvasView);
-        views.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
+        editorViews.addTab(session.language().text("workflows.preview", "DAG preview"), canvasView);
+        editorViews.addTab(session.language().text("workflows.editor", "Workflow JSON"), editorScroll);
+        editorViews.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
         JPanel rightPanel = new JPanel(new BorderLayout(0, 6));
-        rightPanel.add(views, BorderLayout.CENTER);
+        rightPanel.add(editorViews, BorderLayout.CENTER);
         rightPanel.add(stepActions, BorderLayout.SOUTH);
         JSplitPane main = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
         main.setResizeWeight(0.18);
@@ -240,6 +240,7 @@ final class WorkflowPanel extends JPanel {
             current = null;
             currentWorkflowPath = null;
             canvas.clearPositions();
+            editorViews.setSelectedIndex(0);
             status.setText(session.language().text("workflows.status.new", "New workflow template loaded."));
         });
         save.addActionListener(ignored -> saveWorkflow());
@@ -266,6 +267,7 @@ final class WorkflowPanel extends JPanel {
         saved.clearSelection();
         refreshSaved();
         preview();
+        editorViews.setSelectedIndex(0);
     }
 
     private void refreshSaved() {
@@ -298,6 +300,7 @@ final class WorkflowPanel extends JPanel {
             editor.setText(Files.readString(currentWorkflowPath, StandardCharsets.UTF_8));
             preview();
             loadLayout(currentWorkflowPath);
+            editorViews.setSelectedIndex(0);
         } catch (Exception ex) {
             status.setText(ex.getMessage());
         }

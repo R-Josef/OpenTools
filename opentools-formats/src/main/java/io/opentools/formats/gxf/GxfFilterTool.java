@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -54,8 +55,8 @@ public final class GxfFilterTool extends AbstractOpenTool {
                     ToolParameter.bool("ignoreCase", "Ignore case", "Case-insensitive type/source/sequence matching.", false),
                     ToolParameter.optionalOutputFile("output", "Output annotation", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Filtered annotation", "text/plain")));
 
     @Override
     public ToolDescriptor descriptor() {

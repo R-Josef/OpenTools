@@ -3,6 +3,7 @@ package io.opentools.analysis.enrichment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
@@ -60,8 +61,8 @@ public final class ResourceManageTool extends AbstractOpenTool {
                             "Optional two-column pathway/name table for KEGG reporting."),
                     ToolParameter.bool("activate", "Activate after import",
                             "Make the imported pack active for its kind, replacing the previous active pack.", true)
-            )
-    );
+            ),
+            List.of(OutputPort.optional("out", "Resource pack manifest", "application/json")));
 
     @Override
     public ToolDescriptor descriptor() {

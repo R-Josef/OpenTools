@@ -3,7 +3,6 @@ package io.opentools.examples.plugin;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.InteractiveOpenTool;
 import io.opentools.api.tool.OutputArtifact;
-import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolDescriptor;
@@ -68,8 +67,7 @@ public final class CoinRunnerTool extends AbstractOpenTool implements Interactiv
                             null
                     )
             ),
-            List.of(OutputPort.primary("json", "Run data", "application/json"),
-                    OutputPort.one("png", "Final scene", "image/png"))
+            List.of()
     );
 
     @Override
@@ -116,8 +114,8 @@ public final class CoinRunnerTool extends AbstractOpenTool implements Interactiv
                 List.of(),
                 table,
                 List.of(
-                        new OutputArtifact(json, "Run data", "application/json", "json"),
-                        new OutputArtifact(png, "Final scene", "image/png", "png")
+                        new OutputArtifact(json, "Run data", "application/json"),
+                        new OutputArtifact(png, "Final scene", "image/png")
                 ),
                 Map.of(
                         "playerName", player,

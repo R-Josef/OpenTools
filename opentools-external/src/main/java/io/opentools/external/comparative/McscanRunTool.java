@@ -3,6 +3,7 @@ package io.opentools.external.comparative;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
 import io.opentools.api.tool.ToolDescriptor;
@@ -34,7 +35,8 @@ public final class McscanRunTool extends AbstractOpenTool {
                     ToolParameter.integer("timeoutMinutes", "Timeout minutes", "Maximum runtime.", 60, 1, 1440),
                     ToolParameter.optionalFile("executablePath", "MCScanX executable", "Optional explicit executable."),
                     ToolParameter.optionalOutputFile("output", "Output collinearity", "Leave blank to save in the run directory."),
-                    ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)));
+                    ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)),
+            List.of(OutputPort.primary("out", "Collinearity blocks", "text/plain")));
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
     @Override public ValidationResult validate(ToolRequest request) {

@@ -56,7 +56,7 @@ public record ToolDescriptor(
             List<ToolParameter> parameters
     ) {
         this(id, name, description, category, aliases, inputFormats, outputFormats,
-                version, parameters, List.of());
+                version, parameters, null);
     }
 
     /**
@@ -83,7 +83,7 @@ public record ToolDescriptor(
         outputFormats = outputFormats == null ? List.of() : List.copyOf(outputFormats);
         version = version == null ? "1.0.0" : version;
         parameters = parameters == null ? List.of() : List.copyOf(parameters);
-        outputs = outputs == null || outputs.isEmpty()
+        outputs = outputs == null
                 ? List.of(new OutputPort(
                         OutputArtifact.DEFAULT_PORT,
                         "Output",

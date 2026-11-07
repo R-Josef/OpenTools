@@ -3,6 +3,7 @@ package io.opentools.external.alignment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -52,8 +53,8 @@ public final class MuscleTool extends AbstractOpenTool {
                     new ToolParameter("extraArgs", "Extra MUSCLE arguments", "Quote-aware extra CLI arguments.",
                             ParameterType.TEXT, false, "", List.of(), null, null, true, null),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "MUSCLE alignment", "text/x-fasta")));
 
     @Override
     public ToolDescriptor descriptor() {

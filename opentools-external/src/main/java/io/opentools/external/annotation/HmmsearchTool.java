@@ -3,6 +3,7 @@ package io.opentools.external.annotation;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -59,8 +60,8 @@ public final class HmmsearchTool extends AbstractOpenTool {
                             List.of(), null, null, true, null),
                     ToolParameter.bool("overwrite", "Overwrite output",
                             "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "HMMER hmmsearch domtblout", "text/plain")));
 
     @Override
     public ToolDescriptor descriptor() {

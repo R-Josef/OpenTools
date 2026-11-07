@@ -3,6 +3,7 @@ package io.opentools.formats.gxf;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -36,8 +37,8 @@ public final class GxfGenomeMatchTool extends AbstractOpenTool {
                     ToolParameter.requiredFile("genome", "Genome FASTA", "Reference genome used by the annotation."),
                     ToolParameter.requiredFile("annotation", "GFF3/GTF", "Annotation to validate."),
                     ToolParameter.optionalOutputFile("report", "Report TSV", "Optional mismatch report path.")
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Compatibility report", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

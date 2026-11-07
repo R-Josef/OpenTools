@@ -3,6 +3,7 @@ package io.opentools.analysis.table;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -679,7 +680,8 @@ public final class TableTools {
         parameters.add(ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false));
         return new ToolDescriptor(id, name, description, "Table",
                 List.of(name.toLowerCase(Locale.ROOT), id), List.of("TSV", "CSV"),
-                List.of("TSV"), version, parameters);
+                List.of("TSV"), version, parameters,
+            List.of(OutputPort.primary("out", "Processed table", "text/tab-separated-values")));
     }
 
     private static ValidationResult validateTable(ToolRequest request) {

@@ -3,6 +3,7 @@ package io.opentools.formats.fasta;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -35,8 +36,8 @@ public final class FastaMergeTool extends AbstractOpenTool {
                     ToolParameter.requiredText("inputs", "Input files", "One FASTA file path per line."),
                     ToolParameter.optionalOutputFile("output", "Output FASTA", "Leave blank to save inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Merged FASTA", "text/x-fasta")));
 
     @Override
     public ToolDescriptor descriptor() {

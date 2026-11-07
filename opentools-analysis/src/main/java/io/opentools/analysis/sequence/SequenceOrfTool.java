@@ -3,6 +3,7 @@ package io.opentools.analysis.sequence;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -55,8 +56,8 @@ public final class SequenceOrfTool extends AbstractOpenTool {
                     ToolParameter.optionalOutputFile("output", "Output ORF FASTA",
                             "Leave blank to save in the run directory. A .gz suffix enables gzip."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Predicted ORFs", "application/octet-stream")));
 
     @Override
     public ToolDescriptor descriptor() {

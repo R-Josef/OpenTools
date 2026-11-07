@@ -3,6 +3,7 @@ package io.opentools.formats.fasta;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -66,8 +67,8 @@ public final class CdsTranslateTool extends AbstractOpenTool {
                     ToolParameter.bool("trimTrailingStop", "Trim trailing stop", "Remove one terminal '*' from each translated record.", true),
                     ToolParameter.optionalOutputFile("output", "Output protein FASTA", "Leave blank to save inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Translated protein FASTA", "text/x-fasta")));
 
     @Override
     public ToolDescriptor descriptor() {

@@ -2,6 +2,7 @@ package io.opentools.formats.fasta;
 
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -42,8 +43,8 @@ public final class FastaStatsTool extends AbstractOpenTool {
                             0, 0, 64),
                     ToolParameter.optionalOutputFile("output", "Output TSV", "Leave blank to save inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "FASTA statistics", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

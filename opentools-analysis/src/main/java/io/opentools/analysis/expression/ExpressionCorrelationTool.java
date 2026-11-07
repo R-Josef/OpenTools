@@ -2,6 +2,7 @@ package io.opentools.analysis.expression;
 
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -45,8 +46,8 @@ public final class ExpressionCorrelationTool extends AbstractOpenTool {
                     ToolParameter.bool("log2", "Log2 transform input", "Apply log2(x+1) before correlation.", false),
                     ToolParameter.optionalOutputFile("output", "Output matrix", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Sample correlation matrix", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

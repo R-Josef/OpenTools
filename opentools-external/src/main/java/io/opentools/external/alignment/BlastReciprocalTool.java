@@ -3,6 +3,7 @@ package io.opentools.external.alignment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -34,8 +35,8 @@ public final class BlastReciprocalTool extends AbstractOpenTool {
                     ToolParameter.requiredFile("reverse", "Reverse BLAST table", "Subject-to-query BLAST outfmt 6 output."),
                     ToolParameter.optionalOutputFile("output", "Output table", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
-            )
-    );
+            ),
+            List.of(OutputPort.primary("out", "Reciprocal best hits", "text/tab-separated-values")));
 
     @Override
     public ToolDescriptor descriptor() {

@@ -50,7 +50,7 @@ final class ResultOutputs {
     static List<Row> rows(JsonNode root) {
         List<Row> rows = new ArrayList<>();
         JsonNode outputs = root.path("outputs");
-        if (outputs.isObject()) {
+        if (outputs.isObject() && !outputs.isEmpty()) {
             outputs.fields().forEachRemaining(entry -> {
                 String portId = entry.getKey();
                 JsonNode port = entry.getValue();

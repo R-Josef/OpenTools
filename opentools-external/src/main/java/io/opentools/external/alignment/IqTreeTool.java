@@ -3,6 +3,7 @@ package io.opentools.external.alignment;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
@@ -42,7 +43,8 @@ public final class IqTreeTool extends AbstractOpenTool {
                     ToolParameter.optionalFile("executablePath", "IQ-TREE executable", "Optional explicit executable."),
                     ToolParameter.optionalOutputFile("output", "Output tree", "Leave blank to save in the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing tree.", false)
-            ));
+            ),
+            List.of(OutputPort.primary("out", "IQ-TREE Newick", "text/plain")));
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
     @Override public ValidationResult validate(ToolRequest request) {
