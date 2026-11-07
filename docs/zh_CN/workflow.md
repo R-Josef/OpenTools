@@ -106,6 +106,7 @@ MCP 返回相同的逐步骤结构。需要自定义调度逻辑时，可以继�
 在主界面打开 **工作流**，可以用同一个 JSON 格式编辑，并实时预览 DAG：
 
 - **新建**：载入两步模板。
+- **示例...**：载入可直接修改的常见工作流，例如 FASTA QC、FASTA Filter and Split、Local BLAST Review、Differential Expression、GO Enrichment Review。
 - DAG 画布可直接编辑：点击节点选中、拖动节点调整位置，并用**添加步骤**、
   **编辑步骤**、**删除步骤**修改工作流；步骤对话框可编辑 ID、工具 ID、依赖和参数。
 - **校验**：解析 JSON，检查重复 ID、缺失依赖和循环，然后重绘节点图。

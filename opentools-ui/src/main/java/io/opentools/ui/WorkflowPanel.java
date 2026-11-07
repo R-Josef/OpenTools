@@ -107,6 +107,7 @@ final class WorkflowPanel extends JPanel {
     private final Map<String, Map<String, Object>> stepResults = new LinkedHashMap<>();
     private final JList<String> saved = new JList<>();
     private final JLabel status = new JLabel();
+    private final JButton examples = new JButton();
     private final JButton create = new JButton();
     private final JButton save = new JButton();
     private final JButton delete = new JButton();
@@ -141,6 +142,7 @@ final class WorkflowPanel extends JPanel {
         JPanel stepActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         stepActions.setBorder(BorderFactory.createTitledBorder(
                 session.language().text("workflows.step_tools", "Step editing")));
+        examples.setText(session.language().text("workflows.examples", "Examples..."));
         create.setText(session.language().text("workflows.new", "New"));
         save.setText(session.language().text("workflows.save", "Save"));
         delete.setText(session.language().text("workflows.delete", "Delete"));
@@ -155,6 +157,7 @@ final class WorkflowPanel extends JPanel {
         deleteStep.setText(session.language().text("workflows.delete_step", "Delete step"));
         editStep.setEnabled(false);
         deleteStep.setEnabled(false);
+        workflowActions.add(examples);
         workflowActions.add(create);
         workflowActions.add(save);
         workflowActions.add(delete);
@@ -270,9 +273,11 @@ final class WorkflowPanel extends JPanel {
         bottomTabs.addTab(session.language().text("workflows.history", "History"), historyScroll);
         JPanel bottom = new JPanel(new BorderLayout(0, 8));
         bottom.add(bottomTabs, BorderLayout.CENTER);
+        bottom.setPreferredSize(new Dimension(0, 120));
         add(bottom, BorderLayout.SOUTH);
 
         canvas.setLayoutListener(this::saveLayoutIfPossible);
+        examples.addActionListener(ignored -> chooseExample());
         create.addActionListener(ignored -> {
             editor.setText(TEMPLATE);
             current = null;
@@ -311,6 +316,39 @@ final class WorkflowPanel extends JPanel {
         refreshSaved();
         preview();
         editorViews.setSelectedIndex(0);
+    }
+
+    private void chooseExample() {
+        List<WorkflowExamples.Example> available = WorkflowExamples.all();
+        String[] names = available.stream().map(WorkflowExamples.Example::name).toArray(String[]::new);
+        String choice = (String) JOptionPane.showInputDialog(
+                this,
+                session.language().text("workflows.examples.choose", "Choose an example workflow:"),
+                session.language().text("workflows.examples", "Examples..."),
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                names,
+                names.length == 0 ? null : names[0]
+        );
+        if (choice == null) {
+            return;
+        }
+        available.stream()
+                .filter(example -> example.name().equals(choice))
+                .findFirst()
+                .ifPresent(example -> {
+                    current = null;
+                    currentWorkflowPath = null;
+                    saved.clearSelection();
+                    canvas.select(null);
+                    selectedId = null;
+                    clearHistory();
+                    editor.setText(example.json());
+                    canvas.clearPositions();
+                    editorViews.setSelectedIndex(0);
+                    status.setText(session.language().text(
+                            "workflows.status.example", "Example workflow loaded: {0}", example.name()));
+                });
     }
 
     private void refreshSaved() {

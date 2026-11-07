@@ -49,6 +49,10 @@
 - Output ports distinguish `SINGLE`, `OPTIONAL_SINGLE`, `MULTIPLE`, and
   `OPTIONAL_MULTIPLE`. Tools that do not declare outputs receive a fallback
   optional single `out` port.
+- The Run log, Problems, and History panels use a compact height.
+- The workflow editor includes English-named examples for FASTA QC, FASTA
+  filtering and splitting, local BLAST review, differential expression, and GO
+  enrichment.
 
 ### Changed
 

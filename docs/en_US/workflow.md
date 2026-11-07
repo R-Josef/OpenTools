@@ -113,6 +113,7 @@ Open **Workflows** in the main navigation to edit the same JSON format with a
 live DAG preview:
 
 - **New** loads a two-step template.
+- **Examples...** loads a ready-to-edit workflow such as FASTA QC, FASTA Filter and Split, Local BLAST Review, Differential Expression, or GO Enrichment Review.
 - The DAG canvas is editable: click a node to select it, drag it to change its
   position, and use **Add step**, **Edit step**, and **Delete step** to change
   the workflow. Step dialogs edit the ID, tool ID, dependencies, and parameters.
