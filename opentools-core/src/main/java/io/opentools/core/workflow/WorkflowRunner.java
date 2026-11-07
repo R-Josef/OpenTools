@@ -28,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Compiles and executes dependency-ordered workflows with named artifact references.
@@ -52,6 +53,7 @@ public final class WorkflowRunner {
     private final ToolRegistry registry;
     private final ToolExecutionService execution;
     private final Project project;
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     /**
      * Creates a workflow runner.
@@ -95,6 +97,18 @@ public final class WorkflowRunner {
         /** Called when a step reaches a terminal workflow status. */
         default void stepFinished(String id, String status) {
         }
+
+        /** Called while a step's job reports progress. */
+        default void stepProgress(String id, double fraction, String message) {
+        }
+    }
+
+    /**
+     * Requests cancellation of the running workflow. The active step job is
+     * cancelled cooperatively and remaining steps are skipped.
+     */
+    public void cancel() {
+        cancelled.set(true);
     }
 
     /**
@@ -253,10 +267,13 @@ public final class WorkflowRunner {
             entry.put("toolId", step.toolId());
             boolean dependencyFailed = dependencies(step).stream()
                     .anyMatch(dependency -> !"SUCCEEDED".equals(statuses.get(dependency)));
-            if (stopped || dependencyFailed) {
+            boolean cancelledRun = cancelled.get();
+            if (stopped || dependencyFailed || cancelledRun) {
                 statuses.put(id, "SKIPPED");
                 entry.put("status", "SKIPPED");
-                entry.put("errorCode", dependencyFailed ? "WORKFLOW_DEPENDENCY_FAILED" : "WORKFLOW_STOPPED");
+                entry.put("errorCode", cancelledRun
+                        ? "WORKFLOW_CANCELLED"
+                        : dependencyFailed ? "WORKFLOW_DEPENDENCY_FAILED" : "WORKFLOW_STOPPED");
                 entry.put("issues", List.of());
                 stepResults.add(entry);
                 if (listener != null) {
@@ -288,7 +305,7 @@ public final class WorkflowRunner {
                     listener.stepStarted(id);
                 }
                 String runId = execution.submit(project, request);
-                JobRecord job = await(runId);
+                JobRecord job = await(runId, id, listener);
                 entry.put("runId", runId);
                 entry.put("status", job.status().name());
                 if (job.status() != JobStatus.SUCCEEDED) {
@@ -342,19 +359,35 @@ public final class WorkflowRunner {
         response.put("failed", failed);
         response.put("skipped", skipped);
         response.put("stoppedOnError", stopped);
+        response.put("cancelled", cancelled.get());
         response.put("steps", stepResults);
         return response;
     }
 
-    private JobRecord await(String runId) throws Exception {
+    private JobRecord await(String runId, String stepId, Listener listener) throws Exception {
         JobRecord job = execution.find(runId);
         long deadline = System.nanoTime() + STEP_TIMEOUT_NANOS;
         while ((job.status() == JobStatus.QUEUED || job.status() == JobStatus.RUNNING)
                 && System.nanoTime() < deadline) {
+            if (cancelled.get()) {
+                execution.cancel(runId);
+                throw new WorkflowException("WORKFLOW_CANCELLED",
+                        "Workflow was cancelled while step " + stepId + " was running.",
+                        "Adjust the workflow and run it again.");
+            }
+            if (listener != null) {
+                listener.stepProgress(stepId, job.progress(), job.progressMessage());
+            }
             Thread.sleep(200);
             job = execution.find(runId);
         }
         if (job.status() == JobStatus.QUEUED || job.status() == JobStatus.RUNNING) {
+            if (cancelled.get()) {
+                execution.cancel(runId);
+                throw new WorkflowException("WORKFLOW_CANCELLED",
+                        "Workflow was cancelled while step " + stepId + " was running.",
+                        "Adjust the workflow and run it again.");
+            }
             throw new WorkflowException("WORKFLOW_TIMEOUT",
                     "Workflow step exceeded the one-hour automation timeout: " + runId,
                     "Inspect the running job or split the workload.");

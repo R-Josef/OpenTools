@@ -31,6 +31,10 @@
   tools such as Coin Runner keep their result files but declare no workflow
   outputs and cannot be used as automated workflow steps.
 - The Workflows page opens on the DAG view; the JSON editor is the second tab.
+- Running workflows can be cancelled cooperatively; the active job is cancelled
+  and remaining steps are skipped. Node labels show live step progress.
+- Step details can open the run folder, view the step log, and retry failed or
+  cancelled steps.
 
 ### Changed
 

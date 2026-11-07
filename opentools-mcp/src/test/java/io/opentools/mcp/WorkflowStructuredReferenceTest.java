@@ -59,6 +59,31 @@ final class WorkflowStructuredReferenceTest {
     }
 
     @Test
+    void cancellationSkipsRemainingSteps() throws Exception {
+        Path project = tempDir.resolve("project-cancel");
+        Files.createDirectories(project);
+        Path fasta = project.resolve("sample.fa");
+        Files.writeString(fasta, ">seq1\nACGT\n");
+
+        try (AutomationRuntime runtime = AutomationRuntime.open(project, tempDir, List.of())) {
+            WorkflowRunner runner = new WorkflowRunner(
+                    runtime.registry(), runtime.execution(), runtime.project());
+            runner.cancel();
+            Map<String, Object> result = runner.run(
+                    new WorkflowSpec("cancel", false, List.of(
+                            new WorkflowStep("stats", "fasta.stats",
+                                    Map.of("input", fasta.toString()), List.of())
+                    )),
+                    null,
+                    null
+            );
+            assertTrue(Boolean.TRUE.equals(result.get("cancelled")));
+            assertEquals(0, ((Number) result.get("succeeded")).intValue());
+            assertEquals(1, ((Number) result.get("skipped")).intValue());
+        }
+    }
+
+    @Test
     void passesAllPartsToFilesParameter() throws Exception {
         Path project = tempDir.resolve("project-files");
         Files.createDirectories(project);

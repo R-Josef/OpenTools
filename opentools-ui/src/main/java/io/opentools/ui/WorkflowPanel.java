@@ -88,11 +88,14 @@ final class WorkflowPanel extends JPanel {
     private final JTextArea stepDetails = new JTextArea(9, 30);
     private final JLabel stepElapsed = new JLabel(" ");
     private final JButton openStepRun = new JButton();
+    private final JButton viewStepLog = new JButton();
     private final JButton retryStep = new JButton();
     private final Map<String, Map<String, Object>> stepResults = new LinkedHashMap<>();
     private final JList<String> saved = new JList<>();
     private final JLabel status = new JLabel();
     private final JButton run = new JButton("Run");
+    private final JButton cancel = new JButton();
+    private volatile WorkflowRunner activeRunner;
     private final JButton addStep = new JButton();
     private final JButton editStep = new JButton();
     private final JButton deleteStep = new JButton();
@@ -123,6 +126,8 @@ final class WorkflowPanel extends JPanel {
         JButton delete = new JButton(session.language().text("workflows.delete", "Delete"));
         JButton validate = new JButton(session.language().text("workflows.validate", "Validate"));
         run.setText(session.language().text("workflows.run", "Run"));
+        cancel.setText(session.language().text("workflows.cancel", "Cancel"));
+        cancel.setEnabled(false);
         addStep.setText(session.language().text("workflows.add_step", "Add step"));
         editStep.setText(session.language().text("workflows.edit_step", "Edit step"));
         deleteStep.setText(session.language().text("workflows.delete_step", "Delete step"));
@@ -133,6 +138,7 @@ final class WorkflowPanel extends JPanel {
         workflowActions.add(delete);
         workflowActions.add(validate);
         workflowActions.add(run);
+        workflowActions.add(cancel);
         stepActions.add(addStep);
         stepActions.add(editStep);
         stepActions.add(deleteStep);
@@ -170,14 +176,18 @@ final class WorkflowPanel extends JPanel {
         stepDetails.setText(session.language().text(
                 "workflows.details.empty", "Select a step to inspect its run."));
         openStepRun.setText(session.language().text("workflows.details.open_run", "Open run folder"));
+        viewStepLog.setText(session.language().text("workflows.details.log", "View log"));
         retryStep.setText(session.language().text("workflows.details.retry", "Retry step"));
         openStepRun.setEnabled(false);
+        viewStepLog.setEnabled(false);
         retryStep.setEnabled(false);
         openStepRun.addActionListener(ignored -> openSelectedRun());
+        viewStepLog.addActionListener(ignored -> openSelectedLog());
         retryStep.addActionListener(ignored -> retrySelectedStep());
         stepElapsed.setForeground(new java.awt.Color(96, 102, 108));
         JPanel detailButtons = new JPanel(new GridLayout(0, 1, 4, 4));
         detailButtons.add(openStepRun);
+        detailButtons.add(viewStepLog);
         detailButtons.add(retryStep);
         JPanel detailFooter = new JPanel(new BorderLayout(0, 4));
         detailFooter.add(stepElapsed, BorderLayout.NORTH);
@@ -247,6 +257,7 @@ final class WorkflowPanel extends JPanel {
         delete.addActionListener(ignored -> deleteWorkflow());
         validate.addActionListener(ignored -> validateWorkflow(true));
         run.addActionListener(ignored -> runWorkflow());
+        cancel.addActionListener(ignored -> cancelWorkflow());
         addStep.addActionListener(ignored -> addStep());
         editStep.addActionListener(ignored -> editStep());
         deleteStep.addActionListener(ignored -> deleteStep());
@@ -724,16 +735,27 @@ final class WorkflowPanel extends JPanel {
         ToolExecutionService execution = session.execution();
         ToolRegistry registry = session.registry();
         Project project = session.project();
+        WorkflowRunner runner = new WorkflowRunner(registry, execution, project);
+        activeRunner = runner;
+        cancel.setEnabled(true);
         Thread.ofVirtual().start(() -> {
             try {
-                WorkflowRunner runner = new WorkflowRunner(registry, execution, project);
                 Map<String, Object> result = runner.run(
                         coreSpec(spec),
                         (descriptor, parameters) -> resolveProjectPaths(descriptor, parameters, project),
                         new WorkflowRunner.Listener() {
                             @Override
                             public void stepStarted(String id) {
-                                SwingUtilities.invokeLater(() -> log(id + " RUNNING"));
+                                SwingUtilities.invokeLater(() -> {
+                                    log(id + " RUNNING");
+                                    canvas.setStepProgress(id, 0, "RUNNING");
+                                });
+                            }
+
+                            @Override
+                            public void stepProgress(String id, double fraction, String message) {
+                                SwingUtilities.invokeLater(() ->
+                                        canvas.setStepProgress(id, fraction, message));
                             }
 
                             @Override
@@ -751,11 +773,23 @@ final class WorkflowPanel extends JPanel {
                 });
             } finally {
                 SwingUtilities.invokeLater(() -> {
+                    activeRunner = null;
+                    cancel.setEnabled(false);
                     run.setEnabled(true);
                     editor.setEnabled(true);
                 });
             }
         });
+    }
+
+    private void cancelWorkflow() {
+        WorkflowRunner runner = activeRunner;
+        if (runner == null) {
+            return;
+        }
+        runner.cancel();
+        cancel.setEnabled(false);
+        status.setText(session.language().text("workflows.status.cancelling", "Cancelling..."));
     }
 
     private void applyResult(Map<String, Object> result) {
@@ -826,6 +860,7 @@ final class WorkflowPanel extends JPanel {
             stepDetails.setText(text.toString());
             stepElapsed.setText(" ");
             openStepRun.setEnabled(false);
+            viewStepLog.setEnabled(false);
             retryStep.setEnabled(false);
             return;
         }
@@ -844,6 +879,7 @@ final class WorkflowPanel extends JPanel {
         stepDetails.setText(text.toString());
         stepDetails.setCaretPosition(0);
         openStepRun.setEnabled(!runId.isBlank());
+        viewStepLog.setEnabled(!runId.isBlank());
         retryStep.setEnabled(!runId.isBlank() && !"SUCCEEDED".equals(state));
         stepElapsed.setText(" ");
         if (!runId.isBlank()) {
@@ -895,6 +931,7 @@ final class WorkflowPanel extends JPanel {
                 "workflows.details.empty", "Select a step to inspect its run."));
         stepElapsed.setText(" ");
         openStepRun.setEnabled(false);
+        viewStepLog.setEnabled(false);
         retryStep.setEnabled(false);
     }
 
@@ -916,6 +953,35 @@ final class WorkflowPanel extends JPanel {
             openPath(job.runDirectory());
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "OpenTools", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void openSelectedLog() {
+        Map<String, Object> result = selectedId == null ? null : stepResults.get(selectedId);
+        String runId = result == null ? "" : String.valueOf(result.getOrDefault("runId", ""));
+        if (runId.isBlank()) {
+            return;
+        }
+        try {
+            JobRecord job = session.execution().find(runId);
+            Path log = job.runDirectory().resolve("run.log");
+            if (!Files.isRegularFile(log)) {
+                JOptionPane.showMessageDialog(this,
+                        language("workflows.details.no_log", "This run has no log file."),
+                        "OpenTools", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            JTextArea area = new JTextArea(Files.readString(log), 24, 90);
+            area.setEditable(false);
+            area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            JOptionPane.showMessageDialog(
+                    this,
+                    new JScrollPane(area),
+                    language("workflows.details.log", "View log") + " · " + selectedId,
+                    JOptionPane.PLAIN_MESSAGE
+            );
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, rootMessage(ex), "OpenTools", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -1469,6 +1535,17 @@ final class WorkflowPanel extends JPanel {
 
         void setMeta(Map<String, String> meta) {
             this.meta = meta == null ? Map.of() : Map.copyOf(meta);
+            repaint();
+        }
+
+        void setStepProgress(String id, double fraction, String message) {
+            Map<String, String> next = new LinkedHashMap<>(meta);
+            String text = message == null || message.isBlank() ? "RUNNING" : message;
+            if (fraction > 0) {
+                text = Math.round(fraction * 100) + "% · " + text;
+            }
+            next.put(id, text);
+            meta = Map.copyOf(next);
             repaint();
         }
 
