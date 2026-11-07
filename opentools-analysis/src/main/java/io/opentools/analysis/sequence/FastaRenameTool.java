@@ -63,7 +63,7 @@ public final class FastaRenameTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
             ),
             List.of(OutputPort.primary("fasta", "Renamed FASTA", "text/x-fasta"),
-                    OutputPort.one("report", "Rename report", "text/tab-separated-values"))
+                    OutputPort.single("report", "Rename report", "text/tab-separated-values"))
     );
 
     @Override

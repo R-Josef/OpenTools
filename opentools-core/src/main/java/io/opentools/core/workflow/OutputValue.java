@@ -36,7 +36,7 @@ public record OutputValue(
      */
     public OutputValue {
         artifacts = artifacts == null ? List.of() : List.copyOf(artifacts);
-        cardinality = cardinality == null ? Cardinality.MANY : cardinality;
+        cardinality = cardinality == null ? Cardinality.MULTIPLE : cardinality;
     }
 
     /**

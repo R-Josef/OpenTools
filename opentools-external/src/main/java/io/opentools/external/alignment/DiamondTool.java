@@ -69,7 +69,7 @@ public final class DiamondTool extends AbstractOpenTool {
             ),
             List.of(
                     OutputPort.primary("hits", "DIAMOND tabular hits", "text/tab-separated-values"),
-                    OutputPort.one("summary", "DIAMOND best-hit summary", "text/tab-separated-values")
+                    OutputPort.single("summary", "DIAMOND best-hit summary", "text/tab-separated-values")
             )
     );
 

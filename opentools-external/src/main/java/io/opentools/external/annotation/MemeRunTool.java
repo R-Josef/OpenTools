@@ -60,7 +60,7 @@ public final class MemeRunTool extends AbstractOpenTool {
             ),
             List.of(
                     OutputPort.primary("xml", "MEME XML", "application/xml"),
-                    OutputPort.one("summary", "Motif summary", "text/tab-separated-values")
+                    OutputPort.single("summary", "Motif summary", "text/tab-separated-values")
             )
     );
 

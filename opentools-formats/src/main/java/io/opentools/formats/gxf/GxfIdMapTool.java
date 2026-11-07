@@ -42,7 +42,7 @@ public final class GxfIdMapTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
             ),
             List.of(OutputPort.primary("annotation", "Mapped annotation", "text/plain"),
-                    OutputPort.one("report", "ID mapping report", "text/tab-separated-values"))
+                    OutputPort.single("report", "ID mapping report", "text/tab-separated-values"))
     );
 
     @Override

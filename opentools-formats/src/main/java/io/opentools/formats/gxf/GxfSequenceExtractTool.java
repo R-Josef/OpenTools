@@ -62,7 +62,7 @@ public final class GxfSequenceExtractTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing custom output file.", false)
             ),
             List.of(OutputPort.primary("fasta", "Extracted feature sequences", "text/x-fasta"),
-                    OutputPort.one("errors", "Extraction errors", "text/tab-separated-values"))
+                    OutputPort.single("errors", "Extraction errors", "text/tab-separated-values"))
     );
 
     @Override

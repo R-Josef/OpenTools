@@ -47,7 +47,7 @@ public final class GxfInspectTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing existing custom output files.", false)
             ),
             List.of(OutputPort.primary("summary", "GXF summary", "text/tab-separated-values"),
-                    OutputPort.one("types", "GXF feature types", "text/tab-separated-values"))
+                    OutputPort.single("types", "GXF feature types", "text/tab-separated-values"))
     );
 
     @Override

@@ -51,7 +51,7 @@ public final class GxfMergeSplitTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)
             ),
             List.of(OutputPort.optional("merged", "Merged annotation", "text/plain"),
-                    OutputPort.many("parts", "Annotation part", "text/plain"),
+                    OutputPort.multiple("parts", "Annotation part", "text/plain"),
                     OutputPort.optional("manifest", "Split manifest", "text/tab-separated-values"))
     );
 

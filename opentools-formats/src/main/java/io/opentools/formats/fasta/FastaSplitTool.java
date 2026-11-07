@@ -45,7 +45,7 @@ public final class FastaSplitTool extends AbstractOpenTool {
                     ToolParameter.optionalDirectory("outputDirectory", "Output directory", "Leave blank to save parts inside the run directory."),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing existing part files.", false)
             ),
-            List.of(OutputPort.many("parts", "FASTA part", "text/x-fasta"))
+            List.of(OutputPort.multiple("parts", "FASTA part", "text/x-fasta"))
     );
 
     @Override

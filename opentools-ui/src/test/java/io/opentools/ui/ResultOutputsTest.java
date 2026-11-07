@@ -29,9 +29,9 @@ final class ResultOutputsTest {
         Files.writeString(second, "two");
 
         Map<String, Object> outputs = new LinkedHashMap<>();
-        outputs.put("bestHits", port("Best hits", "ONE", true,
+        outputs.put("bestHits", port("Best hits", "SINGLE", true,
                 artifact("bestHits", "Best hits", existing)));
-        outputs.put("parts", port("Parts", "MANY", false,
+        outputs.put("parts", port("Parts", "MULTIPLE", false,
                 artifact("parts", "Part 1", first),
                 artifact("parts", "Part 2", second)));
         outputs.put("index", port("Index", "OPTIONAL", false));

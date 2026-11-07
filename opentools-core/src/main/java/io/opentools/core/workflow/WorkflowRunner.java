@@ -736,7 +736,7 @@ public final class WorkflowRunner {
                 JsonNode value = entry.getValue();
                 String title = value.path("title").asText(port);
                 String mediaType = value.path("mediaType").asText("application/octet-stream");
-                Cardinality cardinality = cardinality(value.path("cardinality").asText("MANY"));
+                Cardinality cardinality = cardinality(value.path("cardinality").asText("MULTIPLE"));
                 boolean primary = value.path("primary").asBoolean(false);
                 List<OutputArtifactRef> artifacts = new ArrayList<>();
                 for (JsonNode artifact : value.path("artifacts")) {
@@ -775,7 +775,7 @@ public final class WorkflowRunner {
                 String title = declaration == null ? artifacts.getFirst().title() : declaration.title();
                 String mediaType = declaration == null ? artifacts.getFirst().mediaType() : declaration.mediaType();
                 Cardinality cardinality = declaration == null
-                        ? (artifacts.size() > 1 ? Cardinality.MANY : Cardinality.ONE)
+                        ? (artifacts.size() > 1 ? Cardinality.MULTIPLE : Cardinality.SINGLE)
                         : declaration.cardinality();
                 boolean primary = declaration != null && declaration.primary();
                 outputs.put(port, new OutputValue(port, title, mediaType, cardinality, primary, artifacts));
@@ -1169,7 +1169,7 @@ public final class WorkflowRunner {
                         "Step " + owner + " has a negative output index.",
                         "Use a zero-based non-negative index.");
             }
-            if (port.cardinality() != Cardinality.MANY && index != 0) {
+            if (port.cardinality() != Cardinality.MULTIPLE && index != 0) {
                 throw new WorkflowException("OUTPUT_INDEX_OUT_OF_RANGE",
                         "Step " + owner + " indexes output " + key[0] + "." + key[1]
                                 + " which can only have one artifact.",
@@ -1177,7 +1177,7 @@ public final class WorkflowRunner {
             }
             return;
         }
-        if (port.cardinality() == Cardinality.MANY && targetType != ParameterType.FILES) {
+        if (port.cardinality() == Cardinality.MULTIPLE && targetType != ParameterType.FILES) {
             throw new WorkflowException("OUTPUT_INDEX_REQUIRED",
                     "Step " + owner + " binds a multi-file output " + key[0] + "." + key[1]
                             + " without an index.",
@@ -1319,7 +1319,7 @@ public final class WorkflowRunner {
         try {
             return Cardinality.valueOf(value);
         } catch (IllegalArgumentException ex) {
-            return Cardinality.MANY;
+            return Cardinality.MULTIPLE;
         }
     }
 

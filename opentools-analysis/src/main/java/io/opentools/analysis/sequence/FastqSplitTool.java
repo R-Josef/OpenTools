@@ -51,7 +51,7 @@ public final class FastqSplitTool extends AbstractOpenTool {
                     ),
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing existing part files.", false)
             ),
-            List.of(OutputPort.many("parts", "FASTQ part", "text/x-fastq"))
+            List.of(OutputPort.multiple("parts", "FASTQ part", "text/x-fastq"))
     );
 
     @Override

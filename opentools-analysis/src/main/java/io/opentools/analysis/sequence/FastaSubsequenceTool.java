@@ -51,7 +51,7 @@ public final class FastaSubsequenceTool extends AbstractOpenTool {
                             "Allow replacing an existing custom output file.", false)
             ),
             List.of(OutputPort.primary("fasta", "Subsequence FASTA", "text/x-fasta"),
-                    OutputPort.one("diagnostics", "Subsequence diagnostics", "text/tab-separated-values"))
+                    OutputPort.single("diagnostics", "Subsequence diagnostics", "text/tab-separated-values"))
     );
 
     @Override

@@ -345,8 +345,8 @@ final class ToolExecutionServiceTest {
                 List.of("Text"),
                 "1.0.0",
                 List.of(),
-                List.of(OutputPort.one("a", "A", "text/plain"),
-                        OutputPort.one("b", "B", "text/plain"))
+                List.of(OutputPort.single("a", "A", "text/plain"),
+                        OutputPort.single("b", "B", "text/plain"))
         );
 
         @Override

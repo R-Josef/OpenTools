@@ -73,7 +73,7 @@ public final class FastaFilterTool extends AbstractOpenTool {
                             "Allow replacing an existing custom output file.", false)
             ),
             List.of(OutputPort.primary("fasta", "Filtered FASTA", "text/x-fasta"),
-                    OutputPort.one("report", "Filter report", "text/tab-separated-values"))
+                    OutputPort.single("report", "Filter report", "text/tab-separated-values"))
     );
 
     @Override

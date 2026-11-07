@@ -40,7 +40,7 @@ public final class GxfCheckRepairTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
             ),
             List.of(OutputPort.primary("annotation", "Checked annotation", "text/plain"),
-                    OutputPort.one("diagnostics", "Annotation diagnostics", "text/tab-separated-values"))
+                    OutputPort.single("diagnostics", "Annotation diagnostics", "text/tab-separated-values"))
     );
 
     @Override

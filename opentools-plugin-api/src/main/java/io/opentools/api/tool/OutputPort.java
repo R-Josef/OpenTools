@@ -31,7 +31,7 @@ public record OutputPort(
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(title, "title");
         mediaType = mediaType == null ? "application/octet-stream" : mediaType;
-        cardinality = cardinality == null ? Cardinality.ONE : cardinality;
+        cardinality = cardinality == null ? Cardinality.SINGLE : cardinality;
     }
 
     /**
@@ -42,8 +42,8 @@ public record OutputPort(
      * @param mediaType MIME type
      * @return output port
      */
-    public static OutputPort one(String id, String title, String mediaType) {
-        return new OutputPort(id, title, mediaType, Cardinality.ONE, false);
+    public static OutputPort single(String id, String title, String mediaType) {
+        return new OutputPort(id, title, mediaType, Cardinality.SINGLE, false);
     }
 
     /**
@@ -55,7 +55,7 @@ public record OutputPort(
      * @return output port
      */
     public static OutputPort primary(String id, String title, String mediaType) {
-        return new OutputPort(id, title, mediaType, Cardinality.ONE, true);
+        return new OutputPort(id, title, mediaType, Cardinality.SINGLE, true);
     }
 
     /**
@@ -78,7 +78,7 @@ public record OutputPort(
      * @param mediaType MIME type
      * @return output port
      */
-    public static OutputPort many(String id, String title, String mediaType) {
-        return new OutputPort(id, title, mediaType, Cardinality.MANY, false);
+    public static OutputPort multiple(String id, String title, String mediaType) {
+        return new OutputPort(id, title, mediaType, Cardinality.MULTIPLE, false);
     }
 }

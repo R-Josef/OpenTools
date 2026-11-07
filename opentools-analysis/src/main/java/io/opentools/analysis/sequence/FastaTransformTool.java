@@ -102,7 +102,7 @@ public final class FastaTransformTool extends AbstractOpenTool {
                             "Allow replacing an existing custom output file.", false)
             ),
             List.of(OutputPort.primary("fasta", "Transformed FASTA", "text/x-fasta"),
-                    OutputPort.one("report", "Transform report", "text/tab-separated-values"))
+                    OutputPort.single("report", "Transform report", "text/tab-separated-values"))
     );
 
     @Override

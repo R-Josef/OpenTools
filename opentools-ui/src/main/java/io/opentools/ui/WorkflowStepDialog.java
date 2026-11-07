@@ -691,7 +691,7 @@ final class WorkflowStepDialog {
             }
             indexPanel.setVisible(parameter.type() != ParameterType.FILES
                     && !portsForStep.isEmpty()
-                    && portsForStep.get(0).cardinality() == Cardinality.MANY);
+                    && portsForStep.get(0).cardinality() == Cardinality.MULTIPLE);
         };
         steps.addActionListener(ignored -> refreshPorts.run());
         ports.addListSelectionListener(event -> {
@@ -701,7 +701,7 @@ final class WorkflowStepDialog {
             OutputPort port = ports.getSelectedValue();
             indexPanel.setVisible(port != null
                     && parameter.type() != ParameterType.FILES
-                    && port.cardinality() == Cardinality.MANY);
+                    && port.cardinality() == Cardinality.MULTIPLE);
         });
         refreshPorts.run();
 
@@ -732,7 +732,7 @@ final class WorkflowStepDialog {
         Map<String, Object> reference = new LinkedHashMap<>();
         reference.put("$output", step.id() + "." + port.id());
         if (parameter.type() != ParameterType.FILES
-                && port.cardinality() == Cardinality.MANY) {
+                && port.cardinality() == Cardinality.MULTIPLE) {
             reference.put("index", ((Number) index.getValue()).intValue());
         }
         return reference;

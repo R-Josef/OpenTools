@@ -40,7 +40,7 @@ public final class MemeResultTool extends AbstractOpenTool {
             ),
             List.of(
                     OutputPort.primary("motifs", "MEME motifs", "text/tab-separated-values"),
-                    OutputPort.one("hits", "MAST hits", "text/tab-separated-values")
+                    OutputPort.single("hits", "MAST hits", "text/tab-separated-values")
             )
     );
 

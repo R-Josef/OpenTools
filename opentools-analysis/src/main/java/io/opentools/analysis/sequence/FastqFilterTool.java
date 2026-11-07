@@ -59,7 +59,7 @@ public final class FastqFilterTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite output", "Allow replacing an existing output.", false)
             ),
             List.of(OutputPort.primary("fastq", "Filtered FASTQ", "text/x-fastq"),
-                    OutputPort.one("report", "FASTQ filter report", "text/tab-separated-values"))
+                    OutputPort.single("report", "FASTQ filter report", "text/tab-separated-values"))
     );
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }

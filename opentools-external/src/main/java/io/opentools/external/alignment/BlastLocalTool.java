@@ -98,9 +98,9 @@ public final class BlastLocalTool extends AbstractOpenTool {
             ),
             List.of(
                     OutputPort.primary("xml", "BLAST XML", "application/xml"),
-                    OutputPort.one("hits", "BLAST tabular hits", "text/tab-separated-values"),
-                    OutputPort.one("alignments", "BLAST alignments", "text/tab-separated-values"),
-                    OutputPort.one("bestHits", "BLAST best-hit summary", "text/tab-separated-values")
+                    OutputPort.single("hits", "BLAST tabular hits", "text/tab-separated-values"),
+                    OutputPort.single("alignments", "BLAST alignments", "text/tab-separated-values"),
+                    OutputPort.single("bestHits", "BLAST best-hit summary", "text/tab-separated-values")
             )
     );
 

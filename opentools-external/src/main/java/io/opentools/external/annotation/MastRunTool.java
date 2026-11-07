@@ -55,7 +55,7 @@ public final class MastRunTool extends AbstractOpenTool {
             ),
             List.of(
                     OutputPort.primary("xml", "MAST XML", "application/xml"),
-                    OutputPort.one("hits", "Motif hits", "text/tab-separated-values")
+                    OutputPort.single("hits", "Motif hits", "text/tab-separated-values")
             )
     );
 

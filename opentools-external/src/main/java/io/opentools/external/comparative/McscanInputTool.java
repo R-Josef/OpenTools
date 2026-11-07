@@ -30,7 +30,7 @@ public final class McscanInputTool extends AbstractOpenTool {
                     ToolParameter.bool("overwrite", "Overwrite outputs", "Allow replacing existing outputs.", false)),
             List.of(
                     OutputPort.primary("gff", "MCScanX GFF", "text/plain"),
-                    OutputPort.one("blast", "MCScanX BLAST", "text/plain")));
+                    OutputPort.single("blast", "MCScanX BLAST", "text/plain")));
 
     @Override public ToolDescriptor descriptor() { return DESCRIPTOR; }
     @Override public ValidationResult validate(ToolRequest request) { return validateParameters(request); }
