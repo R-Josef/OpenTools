@@ -273,7 +273,7 @@ final class WorkflowPanel extends JPanel {
         bottomTabs.addTab(session.language().text("workflows.history", "History"), historyScroll);
         JPanel bottom = new JPanel(new BorderLayout(0, 8));
         bottom.add(bottomTabs, BorderLayout.CENTER);
-        bottom.setPreferredSize(new Dimension(0, 120));
+        bottom.setPreferredSize(new Dimension(0, 200));
         add(bottom, BorderLayout.SOUTH);
 
         canvas.setLayoutListener(this::saveLayoutIfPossible);
