@@ -18,8 +18,11 @@ import io.opentools.core.job.ToolExecutionService;
 import io.opentools.core.tool.ToolRegistry;
 import io.opentools.core.workspace.Project;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -28,7 +31,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Compiles and executes dependency-ordered workflows with named artifact references.
@@ -46,13 +55,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * needed for ordering that has no data reference.</p>
  */
 public final class WorkflowRunner {
-    private static final long STEP_TIMEOUT_NANOS = 3_600_000_000_000L;
     private static final Object OMIT = new Object();
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ToolRegistry registry;
     private final ToolExecutionService execution;
     private final Project project;
+    private final WorkflowRunStore runStore;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     /**
@@ -66,6 +75,7 @@ public final class WorkflowRunner {
         this.registry = registry;
         this.execution = execution;
         this.project = project;
+        this.runStore = new WorkflowRunStore(project);
     }
 
     /**
@@ -330,6 +340,7 @@ public final class WorkflowRunner {
             Map<String, StepOutput> seed,
             String startStepId
     ) throws Exception {
+        Instant startedAt = Instant.now();
         validate(spec, registry);
         Map<String, WorkflowStep> byId = byId(spec);
         Map<String, StepOutput> seeded = seed == null ? Map.of() : seed;
@@ -351,104 +362,96 @@ public final class WorkflowRunner {
             }
         }
         List<String> order = topologicalOrder(spec, byId);
-        Map<String, StepOutput> completed = new LinkedHashMap<>(seeded);
-        Map<String, String> statuses = new LinkedHashMap<>();
+        Map<String, StepOutput> completed = new ConcurrentHashMap<>(seeded);
+        Map<String, String> statuses = new ConcurrentHashMap<>();
         for (String seededId : seeded.keySet()) {
             statuses.put(seededId, "SUCCEEDED");
         }
-        List<Map<String, Object>> stepResults = new ArrayList<>();
-        boolean stopped = false;
-
-        for (String id : order) {
-            if (!runSet.contains(id)) {
-                continue;
-            }
-            WorkflowStep step = byId.get(id);
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("id", id);
-            entry.put("toolId", step.toolId());
-            boolean dependencyFailed = dependencies(step).stream()
-                    .anyMatch(dependency -> !"SUCCEEDED".equals(statuses.get(dependency)));
-            boolean cancelledRun = cancelled.get();
-            if (stopped || dependencyFailed || cancelledRun) {
-                statuses.put(id, "SKIPPED");
-                entry.put("status", "SKIPPED");
-                entry.put("errorCode", cancelledRun
-                        ? "WORKFLOW_CANCELLED"
-                        : dependencyFailed ? "WORKFLOW_DEPENDENCY_FAILED" : "WORKFLOW_STOPPED");
-                entry.put("issues", List.of());
-                stepResults.add(entry);
-                if (listener != null) {
-                    listener.stepFinished(id, "SKIPPED");
-                }
-                continue;
-            }
-
-            try {
-                ToolDescriptor descriptor = toolDescriptor(step.toolId());
-                Map<String, Object> parameters = resolveParameters(step, completed, descriptor);
-                if (normalizer != null) {
-                    parameters = normalizer.normalize(descriptor, parameters);
-                }
-                ToolRequest request = new ToolRequest(step.toolId(), parameters);
-                ValidationResult validation = execution.validate(request);
-                if (!validation.valid()) {
-                    ValidationIssue first = validation.issues().stream()
-                            .filter(issue -> issue.severity() == ValidationIssue.Severity.ERROR)
-                            .findFirst()
-                            .orElse(null);
-                    throw new WorkflowException(
-                            "VALIDATION_FAILED",
-                            first == null ? "Input validation failed." : first.message(),
-                            first == null ? "Correct the step parameters." : first.suggestion()
-                    );
-                }
-                if (listener != null) {
-                    listener.stepStarted(id);
-                }
-                String runId = execution.submit(project, request);
-                JobRecord job = await(runId, id, listener);
-                entry.put("runId", runId);
-                entry.put("status", job.status().name());
-                if (job.status() != JobStatus.SUCCEEDED) {
-                    throw new WorkflowException(
-                            job.errorCode() == null ? "WORKFLOW_STEP_FAILED" : job.errorCode(),
-                            job.errorMessage() == null
-                                    ? "Workflow step " + id + " ended with " + job.status() + "."
-                                    : job.errorMessage(),
-                            "Inspect the step run directory and log."
-                    );
-                }
-                StepOutput output = readStepOutput(runId, descriptor);
-                completed.put(id, output);
-                statuses.put(id, "SUCCEEDED");
-                entry.put("outputs", outputsToMap(output.outputs()));
-                entry.put("metrics", output.metrics());
-                entry.put("issues", List.of());
-            } catch (WorkflowException ex) {
-                statuses.put(id, "FAILED");
-                entry.put("status", "FAILED");
-                entry.put("errorCode", ex.code());
-                entry.put("errorMessage", ex.getMessage());
-                entry.put("issues", List.of());
-                if (!spec.continueOnError()) {
-                    stopped = true;
-                }
-            } catch (Exception ex) {
-                statuses.put(id, "FAILED");
-                entry.put("status", "FAILED");
-                entry.put("errorCode", "WORKFLOW_STEP_FAILED");
-                entry.put("errorMessage", rootMessage(ex));
-                entry.put("issues", List.of());
-                if (!spec.continueOnError()) {
-                    stopped = true;
+        Map<String, List<String>> children = children(spec);
+        Map<String, AtomicInteger> remaining = new LinkedHashMap<>();
+        ConcurrentLinkedQueue<String> ready = new ConcurrentLinkedQueue<>();
+        for (String id : runSet) {
+            int dependencyCount = 0;
+            for (String dependency : dependencies(byId.get(id))) {
+                if (runSet.contains(dependency)) {
+                    dependencyCount++;
                 }
             }
-            stepResults.add(entry);
-            if (listener != null) {
-                listener.stepFinished(id, String.valueOf(entry.get("status")));
+            remaining.put(id, new AtomicInteger(dependencyCount));
+            if (dependencyCount == 0) {
+                ready.add(id);
             }
         }
+
+        Map<String, Map<String, Object>> entries = new ConcurrentHashMap<>();
+        AtomicBoolean stopScheduling = new AtomicBoolean(false);
+        AtomicInteger active = new AtomicInteger();
+        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+        try {
+            while (entries.size() < runSet.size()) {
+                if (cancelled.get()) {
+                    stopScheduling.set(true);
+                }
+                String id;
+                while ((id = ready.poll()) != null) {
+                    if (entries.containsKey(id)) {
+                        continue;
+                    }
+                    String stepId = id;
+                    active.incrementAndGet();
+                    executor.submit(() -> {
+                        try {
+                            StepResult result = executeStep(
+                                    stepId,
+                                    byId.get(stepId),
+                                    spec,
+                                    completed,
+                                    statuses,
+                                    normalizer,
+                                    listener,
+                                    stopScheduling
+                            );
+                            finishStep(stepId, result, entries, statuses, children,
+                                    remaining, ready, stopScheduling, listener);
+                        } finally {
+                            active.decrementAndGet();
+                        }
+                    });
+                }
+                if (entries.size() >= runSet.size()) {
+                    break;
+                }
+                if (ready.isEmpty() && active.get() == 0) {
+                    for (String id2 : runSet) {
+                        if (entries.containsKey(id2)) {
+                            continue;
+                        }
+                        Map<String, Object> entry = skippedEntry(
+                                id2, byId.get(id2), "WORKFLOW_STOPPED");
+                        finishStep(id2, new StepResult(entry, "SKIPPED", false),
+                                entries, statuses, children, remaining, ready, stopScheduling, listener);
+                    }
+                    break;
+                }
+                Thread.sleep(20);
+            }
+        } finally {
+            executor.shutdown();
+            if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
+        }
+
+        List<Map<String, Object>> stepResults = new ArrayList<>();
+        for (String id : order) {
+            if (runSet.contains(id)) {
+                Map<String, Object> entry = entries.get(id);
+                if (entry != null) {
+                    stepResults.add(entry);
+                }
+            }
+        }
+        boolean stopped = stopScheduling.get() && !cancelled.get();
 
         long succeeded = runSet.stream()
                 .filter(id -> "SUCCEEDED".equals(statuses.get(id)))
@@ -472,13 +475,208 @@ public final class WorkflowRunner {
         }
         response.put("stoppedOnError", stopped);
         response.put("cancelled", cancelled.get());
+        response.put("durationMs", Duration.between(startedAt, Instant.now()).toMillis());
         response.put("steps", stepResults);
+        try {
+            String workflowRunId = runStore.save(spec, response, startedAt);
+            response.put("workflowRunId", workflowRunId);
+        } catch (IOException ex) {
+            response.put("runRecordError", ex.getMessage());
+        }
         return response;
     }
 
-    private JobRecord await(String runId, String stepId, Listener listener) throws Exception {
+    private record StepResult(
+            Map<String, Object> entry,
+            String status,
+            boolean stop
+    ) {
+    }
+
+    private StepResult executeStep(
+            String id,
+            WorkflowStep step,
+            WorkflowSpec spec,
+            Map<String, StepOutput> completed,
+            Map<String, String> statuses,
+            ParameterNormalizer normalizer,
+            Listener listener,
+            AtomicBoolean stopScheduling
+    ) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("id", id);
+        entry.put("toolId", step.toolId());
+        if (cancelled.get()) {
+            return new StepResult(skippedEntry(id, step, "WORKFLOW_CANCELLED"), "SKIPPED", false);
+        }
+        if (stopScheduling.get()) {
+            return new StepResult(skippedEntry(id, step, "WORKFLOW_STOPPED"), "SKIPPED", false);
+        }
+        boolean dependencyFailed = dependencies(step).stream()
+                .anyMatch(dependency -> !"SUCCEEDED".equals(statuses.get(dependency)));
+        if (dependencyFailed) {
+            return new StepResult(
+                    skippedEntry(id, step, "WORKFLOW_DEPENDENCY_FAILED"), "SKIPPED", false);
+        }
+        try {
+            if (!conditionMatches(step, completed)) {
+                entry.put("status", "SKIPPED");
+                entry.put("errorCode", "WORKFLOW_CONDITION_FALSE");
+                entry.put("condition", false);
+                entry.put("issues", List.of());
+                return new StepResult(entry, "SKIPPED", false);
+            }
+            ToolDescriptor descriptor = toolDescriptor(step.toolId());
+            Map<String, Object> parameters = resolveParameters(step, completed, descriptor);
+            if (normalizer != null) {
+                parameters = normalizer.normalize(descriptor, parameters);
+            }
+            ToolRequest request = new ToolRequest(step.toolId(), parameters);
+            ValidationResult validation = execution.validate(request);
+            if (!validation.valid()) {
+                ValidationIssue first = validation.issues().stream()
+                        .filter(issue -> issue.severity() == ValidationIssue.Severity.ERROR)
+                        .findFirst()
+                        .orElse(null);
+                throw new WorkflowException(
+                        "VALIDATION_FAILED",
+                        first == null ? "Input validation failed." : first.message(),
+                        first == null ? "Correct the step parameters." : first.suggestion()
+                );
+            }
+            if (listener != null) {
+                listener.stepStarted(id);
+            }
+            int attempts = 1 + step.retry();
+            String runId = null;
+            JobRecord job = null;
+            StepOutput output = null;
+            for (int attempt = 1; attempt <= attempts; attempt++) {
+                try {
+                    if (attempt > 1 && listener != null) {
+                        listener.stepProgress(id, 0,
+                                "Retry " + (attempt - 1) + "/" + step.retry());
+                    }
+                    runId = execution.submit(project, request);
+                    job = await(runId, id, listener, timeoutSeconds(step));
+                    if (job.status() != JobStatus.SUCCEEDED) {
+                        throw new WorkflowException(
+                                job.errorCode() == null ? "WORKFLOW_STEP_FAILED" : job.errorCode(),
+                                job.errorMessage() == null
+                                        ? "Workflow step " + id + " ended with " + job.status() + "."
+                                        : job.errorMessage(),
+                                "Inspect the step run directory and log."
+                        );
+                    }
+                    output = readStepOutput(runId, descriptor);
+                    break;
+                } catch (WorkflowException ex) {
+                    if ("WORKFLOW_CANCELLED".equals(ex.code()) || attempt >= attempts) {
+                        throw ex;
+                    }
+                } catch (Exception ex) {
+                    if (attempt >= attempts) {
+                        throw ex;
+                    }
+                }
+            }
+            if (output == null || job == null) {
+                throw new WorkflowException("WORKFLOW_STEP_FAILED",
+                        "Workflow step " + id + " produced no result.",
+                        "Inspect the step run directory and log.");
+            }
+            entry.put("runId", runId);
+            entry.put("attempts", attempts);
+            entry.put("status", job.status().name());
+            completed.put(id, output);
+            entry.put("outputs", outputsToMap(output.outputs()));
+            entry.put("metrics", output.metrics());
+            entry.put("issues", List.of());
+            return new StepResult(entry, "SUCCEEDED", false);
+        } catch (WorkflowException ex) {
+            entry.put("status", "FAILED");
+            entry.put("errorCode", ex.code());
+            entry.put("errorMessage", ex.getMessage());
+            entry.put("issues", List.of());
+            return new StepResult(entry, "FAILED",
+                    !continueAfterFailure(step, spec) || "WORKFLOW_CANCELLED".equals(ex.code()));
+        } catch (Exception ex) {
+            entry.put("status", "FAILED");
+            entry.put("errorCode", "WORKFLOW_STEP_FAILED");
+            entry.put("errorMessage", rootMessage(ex));
+            entry.put("issues", List.of());
+            return new StepResult(entry, "FAILED", !continueAfterFailure(step, spec));
+        }
+    }
+
+    private void finishStep(
+            String id,
+            StepResult result,
+            Map<String, Map<String, Object>> entries,
+            Map<String, String> statuses,
+            Map<String, List<String>> children,
+            Map<String, AtomicInteger> remaining,
+            ConcurrentLinkedQueue<String> ready,
+            AtomicBoolean stopScheduling,
+            Listener listener
+    ) {
+        if (entries.putIfAbsent(id, result.entry()) != null) {
+            return;
+        }
+        statuses.put(id, result.status());
+        if (result.stop()) {
+            stopScheduling.set(true);
+        }
+        if (listener != null) {
+            listener.stepFinished(id, result.status());
+        }
+        for (String child : children.getOrDefault(id, List.of())) {
+            AtomicInteger left = remaining.get(child);
+            if (left != null && left.decrementAndGet() == 0) {
+                ready.add(child);
+            }
+        }
+    }
+
+    private static Map<String, Object> skippedEntry(
+            String id,
+            WorkflowStep step,
+            String errorCode
+    ) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("id", id);
+        entry.put("toolId", step.toolId());
+        entry.put("status", "SKIPPED");
+        entry.put("errorCode", errorCode);
+        entry.put("issues", List.of());
+        return entry;
+    }
+
+    private static Map<String, List<String>> children(WorkflowSpec spec) {
+        Map<String, List<String>> children = new LinkedHashMap<>();
+        for (WorkflowStep step : spec.steps()) {
+            children.put(step.id(), new ArrayList<>());
+        }
+        for (WorkflowStep step : spec.steps()) {
+            for (String dependency : dependencies(step)) {
+                children.computeIfAbsent(dependency, ignored -> new ArrayList<>()).add(step.id());
+            }
+        }
+        return children;
+    }
+
+    private static int timeoutSeconds(WorkflowStep step) {
+        return step.timeoutSeconds() == null ? 3600 : step.timeoutSeconds();
+    }
+
+    private static boolean continueAfterFailure(WorkflowStep step, WorkflowSpec spec) {
+        return step.continueOnError() == null ? spec.continueOnError() : step.continueOnError();
+    }
+
+    private JobRecord await(String runId, String stepId, Listener listener, int timeoutSeconds)
+            throws Exception {
         JobRecord job = execution.find(runId);
-        long deadline = System.nanoTime() + STEP_TIMEOUT_NANOS;
+        long deadline = System.nanoTime() + timeoutSeconds * 1_000_000_000L;
         while ((job.status() == JobStatus.QUEUED || job.status() == JobStatus.RUNNING)
                 && System.nanoTime() < deadline) {
             if (cancelled.get()) {
@@ -684,6 +882,95 @@ public final class WorkflowRunner {
         return paths.getFirst();
     }
 
+    private boolean conditionMatches(WorkflowStep step, Map<String, StepOutput> completed) {
+        Map<String, Object> condition = step.when();
+        if (condition == null || condition.isEmpty()) {
+            return true;
+        }
+        if (condition.containsKey("$metric")) {
+            String[] key = splitReference(String.valueOf(condition.get("$metric")), "$metric");
+            StepOutput output = completed.get(key[0]);
+            Object value = output == null ? null : output.metrics().get(key[1]);
+            return compareCondition(value, condition);
+        }
+        if (condition.containsKey("$output")) {
+            String[] key = splitReference(String.valueOf(condition.get("$output")), "$output");
+            StepOutput output = completed.get(key[0]);
+            OutputValue value = output == null ? null : output.outputs().get(key[1]);
+            boolean exists = value != null && !value.artifacts().isEmpty();
+            return condition.containsKey("exists") ? exists == truthy(condition.get("exists")) : exists;
+        }
+        if (condition.containsKey("$runId")) {
+            String stepId = String.valueOf(condition.get("$runId"));
+            boolean exists = completed.containsKey(stepId);
+            return condition.containsKey("exists") ? exists == truthy(condition.get("exists")) : exists;
+        }
+        throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                "Condition must use $metric, $output, or $runId.",
+                "Use a lightweight condition such as {\"$metric\":\"stats.sequences\",\"gt\":0}.");
+    }
+
+    private boolean compareCondition(Object value, Map<String, Object> condition) {
+        String operator = null;
+        for (String candidate : List.of("eq", "ne", "gt", "gte", "lt", "lte")) {
+            if (condition.containsKey(candidate)) {
+                operator = candidate;
+                break;
+            }
+        }
+        if (operator == null) {
+            if (condition.containsKey("exists")) {
+                return (value != null) == truthy(condition.get("exists"));
+            }
+            return value != null;
+        }
+        Object expected = condition.get(operator);
+        return switch (operator) {
+            case "eq" -> valueEquals(value, expected);
+            case "ne" -> !valueEquals(value, expected);
+            case "gt" -> compareNumbers(value, expected) > 0;
+            case "gte" -> compareNumbers(value, expected) >= 0;
+            case "lt" -> compareNumbers(value, expected) < 0;
+            case "lte" -> compareNumbers(value, expected) <= 0;
+            default -> false;
+        };
+    }
+
+    private static boolean valueEquals(Object value, Object expected) {
+        if (value == null) {
+            return expected == null;
+        }
+        if (value instanceof Number || expected instanceof Number) {
+            try {
+                return Double.parseDouble(String.valueOf(value))
+                        == Double.parseDouble(String.valueOf(expected));
+            } catch (NumberFormatException ignored) {
+                // Fall through to string comparison.
+            }
+        }
+        return String.valueOf(value).equals(String.valueOf(expected));
+    }
+
+    private static int compareNumbers(Object value, Object expected) {
+        try {
+            return Double.compare(
+                    Double.parseDouble(String.valueOf(value)),
+                    Double.parseDouble(String.valueOf(expected))
+            );
+        } catch (NumberFormatException ex) {
+            throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                    "Numeric comparison requires numeric values: " + value + " / " + expected,
+                    "Use eq/ne for text or provide numeric metrics.");
+        }
+    }
+
+    private static boolean truthy(Object value) {
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        return Boolean.parseBoolean(String.valueOf(value));
+    }
+
     private Object resolveMetric(Map<?, ?> reference, Map<String, StepOutput> completed) {
         String[] key = splitReference(String.valueOf(reference.get("$metric")), "$metric");
         StepOutput step = completed.get(key[0]);
@@ -716,12 +1003,71 @@ public final class WorkflowRunner {
             Map<String, WorkflowStep> byId,
             ToolRegistry registry
     ) {
+        validateCondition(step, byId, registry);
         Map<String, ParameterType> types = new LinkedHashMap<>();
         for (var parameter : toolDescriptor(step.toolId(), registry).parameters()) {
             types.put(parameter.id(), parameter.type());
         }
         for (Map.Entry<String, Object> entry : step.parameters().entrySet()) {
             validateValue(entry.getValue(), types.get(entry.getKey()), byId, registry, step.id());
+        }
+    }
+
+    private static void validateCondition(
+            WorkflowStep step,
+            Map<String, WorkflowStep> byId,
+            ToolRegistry registry
+    ) {
+        Map<String, Object> when = step.when();
+        if (when == null || when.isEmpty()) {
+            return;
+        }
+        int sources = (when.containsKey("$metric") ? 1 : 0)
+                + (when.containsKey("$output") ? 1 : 0)
+                + (when.containsKey("$runId") ? 1 : 0);
+        if (sources != 1) {
+            throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                    "Step " + step.id() + " condition must use exactly one of $metric, $output, or $runId.",
+                    "Use a lightweight condition such as {\"$metric\":\"stats.sequences\",\"gt\":0}.");
+        }
+        int operators = 0;
+        for (String operator : List.of("eq", "ne", "gt", "gte", "lt", "lte", "exists")) {
+            if (when.containsKey(operator)) {
+                operators++;
+            }
+        }
+        if (operators > 1) {
+            throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                    "Step " + step.id() + " condition has more than one operator.",
+                    "Use exactly one of eq, ne, gt, gte, lt, lte, or exists.");
+        }
+        if (when.containsKey("$metric")) {
+            String[] key = splitReference(String.valueOf(when.get("$metric")), "$metric");
+            if (!byId.containsKey(key[0])) {
+                throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                        "Step " + step.id() + " condition references unknown step " + key[0] + ".",
+                        "Check the step id.");
+            }
+        } else if (when.containsKey("$output")) {
+            String[] key = splitReference(String.valueOf(when.get("$output")), "$output");
+            WorkflowStep upstream = byId.get(key[0]);
+            if (upstream == null) {
+                throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                        "Step " + step.id() + " condition references unknown step " + key[0] + ".",
+                        "Check the step id.");
+            }
+            boolean known = toolDescriptor(upstream.toolId(), registry).outputs().stream()
+                    .anyMatch(port -> port.id().equals(key[1]));
+            if (!known) {
+                throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                        "Step " + step.id() + " condition references unknown output " + key[0] + "." + key[1] + ".",
+                        "Check the output port.");
+            }
+        } else if (!byId.containsKey(String.valueOf(when.get("$runId")))) {
+            throw new WorkflowException("WORKFLOW_CONDITION_INVALID",
+                    "Step " + step.id() + " condition references unknown step "
+                            + when.get("$runId") + ".",
+                    "Check the step id.");
         }
     }
 
@@ -903,6 +1249,18 @@ public final class WorkflowRunner {
     private static Set<String> dependencies(WorkflowStep step) {
         Set<String> dependencies = new LinkedHashSet<>(step.dependsOn());
         collectReferenceSteps(step.parameters(), dependencies);
+        Map<String, Object> when = step.when();
+        if (when != null) {
+            if (when.containsKey("$output")) {
+                dependencies.add(splitReference(
+                        String.valueOf(when.get("$output")), "$output")[0]);
+            } else if (when.containsKey("$metric")) {
+                dependencies.add(splitReference(
+                        String.valueOf(when.get("$metric")), "$metric")[0]);
+            } else if (when.containsKey("$runId")) {
+                dependencies.add(String.valueOf(when.get("$runId")));
+            }
+        }
         return dependencies;
     }
 

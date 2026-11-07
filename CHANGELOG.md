@@ -39,6 +39,13 @@
   upstream steps instead of rerunning them.
 - A History tab records recent workflow runs with counts and per-step statuses
   for side-by-side comparison.
+- Independent workflow branches now run concurrently; failure stops new work but
+  lets already-running branches finish.
+- Steps support `retry`, `timeoutSeconds`, `continueOnError`, and lightweight
+  `when` conditions over upstream metrics, outputs, or run IDs.
+- Workflow runs are persisted under `workflow-runs/<runId>/` with a workflow
+  snapshot and per-step results.
+- The editor is read-only while a workflow is running.
 
 ### Changed
 

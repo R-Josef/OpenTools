@@ -97,7 +97,8 @@ final class WorkflowServiceTest {
                     new WorkflowStep(
                             "bad", "fasta.stats", Map.of("input", project.resolve("missing.fa").toString()), List.of()),
                     new WorkflowStep(
-                            "next", "fasta.stats", Map.of("input", project.resolve("missing2.fa").toString()), List.of())
+                            "next", "fasta.stats", Map.of("input", project.resolve("missing2.fa").toString()),
+                            List.of("bad"))
             ));
             Map<String, Object> stopped = runtime.toolAutomation().runWorkflow(stop);
             assertEquals(1, ((Number) stopped.get("failed")).intValue());

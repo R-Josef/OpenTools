@@ -65,6 +65,11 @@ final class WorkflowStepDialog {
     private final JTextField filterField = new JTextField();
     private final JComboBox<ToolDescriptor> toolCombo = new JComboBox<>();
     private final JTextField dependsField = new JTextField();
+    private final JSpinner retrySpinner;
+    private final JTextField timeoutField = new JTextField();
+    private final JComboBox<String> continueCombo = new JComboBox<>(
+            new String[]{"Inherit", "Continue", "Stop"});
+    private final JTextField whenField = new JTextField();
     private final JPanel fieldsPanel = new JPanel(new GridBagLayout());
     private final Map<String, Object> values = new LinkedHashMap<>();
     private final List<Binding> bindings = new ArrayList<>();
@@ -85,6 +90,18 @@ final class WorkflowStepDialog {
         this.language = language;
         this.toolText = toolText;
         this.values.putAll(initial.parameters());
+        this.retrySpinner = new JSpinner(new SpinnerNumberModel(initial.retry(), 0, 10, 1));
+        this.timeoutField.setText(initial.timeoutSeconds() == null
+                ? ""
+                : String.valueOf(initial.timeoutSeconds()));
+        this.continueCombo.setSelectedIndex(initial.continueOnError() == null
+                ? 0
+                : initial.continueOnError() ? 1 : 2);
+        try {
+            this.whenField.setText(initial.when() == null ? "" : JSON.writeValueAsString(initial.when()));
+        } catch (Exception ignored) {
+            this.whenField.setText("");
+        }
     }
 
     static WorkflowPanel.Step show(
@@ -112,6 +129,7 @@ final class WorkflowStepDialog {
         JScrollPane fieldsScroll = new JScrollPane(fieldsPanel);
         fieldsScroll.setBorder(BorderFactory.createLineBorder(new java.awt.Color(218, 222, 225)));
         form.add(fieldsScroll, BorderLayout.CENTER);
+        form.add(policyPanel(), BorderLayout.SOUTH);
 
         JPanel buttons = new JPanel(new BorderLayout(8, 0));
         buttons.setBorder(BorderFactory.createEmptyBorder(0, 12, 12, 12));
@@ -151,7 +169,11 @@ final class WorkflowStepDialog {
                         stepId,
                         selected.id(),
                         new LinkedHashMap<>(values),
-                        dependencies
+                        dependencies,
+                        (Integer) retrySpinner.getValue(),
+                        timeoutSeconds(),
+                        continueOnError(),
+                        when()
                 );
                 dialog.dispose();
             } catch (Exception ex) {
@@ -170,6 +192,82 @@ final class WorkflowStepDialog {
         rebuildTools("");
         dialog.setVisible(true);
         return result[0];
+    }
+
+    private JPanel policyPanel() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBorder(BorderFactory.createTitledBorder(
+                language.text("workflows.step.policy", "Execution policy")));
+        GridBagConstraints labels = new GridBagConstraints();
+        labels.gridx = 0;
+        labels.anchor = GridBagConstraints.WEST;
+        labels.insets = new Insets(3, 0, 3, 8);
+        GridBagConstraints fields = new GridBagConstraints();
+        fields.gridx = 1;
+        fields.weightx = 1;
+        fields.fill = GridBagConstraints.HORIZONTAL;
+        fields.insets = new Insets(3, 0, 3, 0);
+
+        labels.gridy = 0;
+        fields.gridy = 0;
+        panel.add(new JLabel(language.text("workflows.step.retry", "Retries")), labels);
+        panel.add(retrySpinner, fields);
+        labels.gridy = 1;
+        fields.gridy = 1;
+        panel.add(new JLabel(language.text("workflows.step.timeout", "Timeout (seconds)")), labels);
+        panel.add(timeoutField, fields);
+        labels.gridy = 2;
+        fields.gridy = 2;
+        panel.add(new JLabel(language.text("workflows.step.continue", "On failure")), labels);
+        panel.add(continueCombo, fields);
+        labels.gridy = 3;
+        fields.gridy = 3;
+        panel.add(new JLabel(language.text("workflows.step.when", "Condition JSON")), labels);
+        panel.add(whenField, fields);
+        timeoutField.setToolTipText(language.text(
+                "workflows.step.timeout_hint", "Blank uses the one-hour default."));
+        whenField.setToolTipText(language.text(
+                "workflows.step.when_hint",
+                "Example: {\"$metric\":\"stats.sequences\",\"gt\":0}"));
+        return panel;
+    }
+
+    private Integer timeoutSeconds() {
+        String text = timeoutField.getText().trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            int seconds = Integer.parseInt(text);
+            if (seconds <= 0) {
+                throw new NumberFormatException();
+            }
+            return seconds;
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(language.text(
+                    "workflows.step.timeout_invalid", "Timeout must be a positive number of seconds."));
+        }
+    }
+
+    private Boolean continueOnError() {
+        int index = continueCombo.getSelectedIndex();
+        return index == 0 ? null : index == 1;
+    }
+
+    private Map<String, Object> when() {
+        String text = whenField.getText().trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            Map<String, Object> condition = JSON.readValue(
+                    text, new TypeReference<Map<String, Object>>() {
+                    });
+            return condition.isEmpty() ? null : condition;
+        } catch (Exception ex) {
+            throw new IllegalArgumentException(language.text(
+                    "workflows.step.when_invalid", "Condition must be a JSON object."));
+        }
     }
 
     private JPanel headerPanel() {

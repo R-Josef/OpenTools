@@ -1,5 +1,6 @@
 package io.opentools.ui;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentools.api.tool.OutputPort;
@@ -12,6 +13,8 @@ import io.opentools.core.job.JobStatus;
 import io.opentools.core.job.ToolExecutionService;
 import io.opentools.core.workflow.StepOutput;
 import io.opentools.core.workflow.WorkflowProblem;
+import io.opentools.core.workflow.WorkflowRunStore;
+import io.opentools.core.workflow.WorkflowRunSummary;
 import io.opentools.core.workflow.WorkflowRunner;
 import io.opentools.core.workspace.Project;
 
@@ -48,8 +51,6 @@ import java.awt.geom.QuadCurve2D;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -97,7 +98,7 @@ final class WorkflowPanel extends JPanel {
         }
     };
     private final JTable historyTable = new JTable(historyModel);
-    private int runSequence;
+    private final WorkflowRunStore runStore;
     private final JTextArea stepDetails = new JTextArea(9, 30);
     private final JLabel stepElapsed = new JLabel(" ");
     private final JButton openStepRun = new JButton();
@@ -106,6 +107,10 @@ final class WorkflowPanel extends JPanel {
     private final Map<String, Map<String, Object>> stepResults = new LinkedHashMap<>();
     private final JList<String> saved = new JList<>();
     private final JLabel status = new JLabel();
+    private final JButton create = new JButton();
+    private final JButton save = new JButton();
+    private final JButton delete = new JButton();
+    private final JButton validate = new JButton();
     private final JButton run = new JButton("Run");
     private final JButton runFrom = new JButton();
     private final JButton cancel = new JButton();
@@ -120,6 +125,7 @@ final class WorkflowPanel extends JPanel {
 
     WorkflowPanel(OpenToolsGui.UiSession session) {
         this.session = session;
+        this.runStore = new WorkflowRunStore(session.project());
         setLayout(new BorderLayout(0, 10));
         setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
 
@@ -135,10 +141,10 @@ final class WorkflowPanel extends JPanel {
         JPanel stepActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         stepActions.setBorder(BorderFactory.createTitledBorder(
                 session.language().text("workflows.step_tools", "Step editing")));
-        JButton create = new JButton(session.language().text("workflows.new", "New"));
-        JButton save = new JButton(session.language().text("workflows.save", "Save"));
-        JButton delete = new JButton(session.language().text("workflows.delete", "Delete"));
-        JButton validate = new JButton(session.language().text("workflows.validate", "Validate"));
+        create.setText(session.language().text("workflows.new", "New"));
+        save.setText(session.language().text("workflows.save", "Save"));
+        delete.setText(session.language().text("workflows.delete", "Delete"));
+        validate.setText(session.language().text("workflows.validate", "Validate"));
         run.setText(session.language().text("workflows.run", "Run"));
         runFrom.setText(session.language().text("workflows.run_from", "Run from here"));
         runFrom.setEnabled(false);
@@ -339,6 +345,7 @@ final class WorkflowPanel extends JPanel {
             preview();
             loadLayout(currentWorkflowPath);
             editorViews.setSelectedIndex(0);
+            loadHistory();
         } catch (Exception ex) {
             status.setText(ex.getMessage());
         }
@@ -554,7 +561,8 @@ final class WorkflowPanel extends JPanel {
             List<Step> steps = spec.steps().stream()
                     .filter(step -> !step.id().equals(existing.id()))
                     .map(step -> new Step(step.id(), step.toolId(), step.parameters(),
-                            step.dependsOn().stream().filter(id -> !id.equals(existing.id())).toList()))
+                            step.dependsOn().stream().filter(id -> !id.equals(existing.id())).toList(),
+                            step.retry(), step.timeoutSeconds(), step.continueOnError(), step.when()))
                     .toList();
             selectedId = null;
             applySpec(new WorkflowSpec(spec.name(), spec.continueOnError(), steps));
@@ -640,7 +648,8 @@ final class WorkflowPanel extends JPanel {
         }
         Map<String, Object> values = new LinkedHashMap<>(target.parameters());
         values.put(parameter.id(), reference);
-        Step updated = new Step(target.id(), target.toolId(), values, target.dependsOn());
+        Step updated = new Step(target.id(), target.toolId(), values, target.dependsOn(),
+                target.retry(), target.timeoutSeconds(), target.continueOnError(), target.when());
         List<Step> steps = current.steps().stream()
                 .map(step -> step.id().equals(target.id()) ? updated : step)
                 .toList();
@@ -793,8 +802,7 @@ final class WorkflowPanel extends JPanel {
 
     private void startRun(WorkflowSpec spec, Map<String, StepOutput> seed, String startStepId) {
         run.setEnabled(false);
-        runFrom.setEnabled(false);
-        editor.setEnabled(false);
+        setEditingEnabled(false);
         log.setText("");
         if (startStepId == null) {
             clearRunState();
@@ -853,11 +861,24 @@ final class WorkflowPanel extends JPanel {
                     activeRunner = null;
                     cancel.setEnabled(false);
                     run.setEnabled(true);
-                    runFrom.setEnabled(selectedId != null);
-                    editor.setEnabled(true);
+                    setEditingEnabled(true);
                 });
             }
         });
+    }
+
+    private void setEditingEnabled(boolean enabled) {
+        editor.setEnabled(enabled);
+        canvas.setInteractionEnabled(enabled);
+        saved.setEnabled(enabled);
+        create.setEnabled(enabled);
+        save.setEnabled(enabled);
+        delete.setEnabled(enabled);
+        validate.setEnabled(enabled);
+        addStep.setEnabled(enabled);
+        editStep.setEnabled(enabled && selectedId != null);
+        deleteStep.setEnabled(enabled && selectedId != null);
+        runFrom.setEnabled(enabled && selectedId != null);
     }
 
     private void cancelWorkflow() {
@@ -888,45 +909,53 @@ final class WorkflowPanel extends JPanel {
         long succeeded = number(result.get("succeeded"));
         long failed = number(result.get("failed"));
         long skipped = number(result.get("skipped"));
-        recordHistory(result, null);
+        loadHistory();
         status.setText(session.language().text("workflows.status.finished",
                 "Workflow finished: {0} succeeded, {1} failed, {2} skipped.",
                 succeeded, failed, skipped));
     }
 
-    private void recordHistory(Map<String, Object> result, String startStepId) {
-        runSequence++;
-        StringBuilder steps = new StringBuilder();
-        Object list = result.get("steps");
-        if (list instanceof List<?> values) {
-            for (Object item : values) {
-                Map<String, Object> step = stringMap(item);
-                if (step.isEmpty()) {
-                    continue;
-                }
-                if (!steps.isEmpty()) {
-                    steps.append("  ");
-                }
-                steps.append(step.get("id")).append(':').append(step.get("status"));
-            }
+    private void loadHistory() {
+        historyModel.setRowCount(0);
+        if (current == null) {
+            return;
         }
-        String label = "#" + runSequence + (startStepId == null ? "" : " ← " + startStepId);
-        historyModel.addRow(new Object[]{
-                label,
-                LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
-                number(result.get("succeeded")),
-                number(result.get("failed")),
-                number(result.get("skipped")),
-                steps.toString()
-        });
-        while (historyModel.getRowCount() > 20) {
-            historyModel.removeRow(0);
+        try {
+            for (WorkflowRunSummary summary : runStore.list(current.name(), 20)) {
+                StringBuilder steps = new StringBuilder();
+                for (Map<String, Object> step : summary.steps()) {
+                    if (!steps.isEmpty()) {
+                        steps.append("  ");
+                    }
+                    steps.append(step.get("id")).append(':').append(step.get("status"));
+                }
+                String label = summary.runId().substring(0, Math.min(8, summary.runId().length()));
+                if (summary.startedFrom() != null && !summary.startedFrom().isBlank()) {
+                    label += " ← " + summary.startedFrom();
+                }
+                if (summary.cancelled()) {
+                    label += " (cancelled)";
+                }
+                String time = summary.finishedAt();
+                if (time.length() >= 19) {
+                    time = time.substring(11, 19);
+                }
+                historyModel.addRow(new Object[]{
+                        label,
+                        time,
+                        summary.succeeded(),
+                        summary.failed(),
+                        summary.skipped(),
+                        steps.toString()
+                });
+            }
+        } catch (Exception ex) {
+            historyModel.addRow(new Object[]{"-", "-", 0, 0, 0, ex.getMessage()});
         }
     }
 
     private void clearHistory() {
         historyModel.setRowCount(0);
-        runSequence = 0;
     }
 
     private void applyPartialResult(Map<String, Object> result, String startStepId) {
@@ -946,7 +975,7 @@ final class WorkflowPanel extends JPanel {
         long succeeded = number(result.get("succeeded"));
         long failed = number(result.get("failed"));
         long skipped = number(result.get("skipped"));
-        recordHistory(result, startStepId);
+        loadHistory();
         status.setText(language("workflows.status.from_finished",
                 "Run from {0}: {1} succeeded, {2} failed, {3} skipped.",
                 startStepId, succeeded, failed, skipped));
@@ -1259,7 +1288,8 @@ final class WorkflowPanel extends JPanel {
         List<io.opentools.core.workflow.WorkflowStep> steps = new ArrayList<>();
         for (Step step : spec.steps()) {
             steps.add(new io.opentools.core.workflow.WorkflowStep(
-                    step.id(), step.toolId(), step.parameters(), step.dependsOn()));
+                    step.id(), step.toolId(), step.parameters(), step.dependsOn(),
+                    step.retry(), step.timeoutSeconds(), step.continueOnError(), step.when()));
         }
         return new io.opentools.core.workflow.WorkflowSpec(
                 spec.name(), spec.continueOnError(), steps);
@@ -1329,10 +1359,27 @@ final class WorkflowPanel extends JPanel {
         }
     }
 
-    public record Step(String id, String toolId, Map<String, Object> parameters, List<String> dependsOn) {
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    public record Step(
+            String id,
+            String toolId,
+            Map<String, Object> parameters,
+            List<String> dependsOn,
+            int retry,
+            Integer timeoutSeconds,
+            Boolean continueOnError,
+            Map<String, Object> when
+    ) {
+        public Step(String id, String toolId, Map<String, Object> parameters, List<String> dependsOn) {
+            this(id, toolId, parameters, dependsOn, 0, null, null, null);
+        }
+
         public Step {
             parameters = parameters == null ? Map.of() : Map.copyOf(parameters);
             dependsOn = dependsOn == null ? List.of() : List.copyOf(dependsOn);
+            retry = Math.max(0, retry);
+            timeoutSeconds = timeoutSeconds == null || timeoutSeconds <= 0 ? null : timeoutSeconds;
+            when = when == null ? null : Map.copyOf(when);
         }
     }
 
@@ -1357,6 +1404,7 @@ final class WorkflowPanel extends JPanel {
         private Map<String, List<OutputPort>> ports = Map.of();
         private Consumer<Connection> connectionListener = connection -> { };
         private double zoom = 1.0;
+        private boolean interactionEnabled = true;
         private boolean panning;
         private Point panStart;
         private Point viewStart;
@@ -1364,6 +1412,9 @@ final class WorkflowPanel extends JPanel {
         WorkflowCanvas() {
             addMouseListener(new MouseAdapter() {
                 @Override public void mousePressed(MouseEvent event) {
+                    if (!interactionEnabled) {
+                        return;
+                    }
                     if (SwingUtilities.isMiddleMouseButton(event)) {
                         JViewport viewport = viewport();
                         if (viewport != null) {
@@ -1393,6 +1444,14 @@ final class WorkflowPanel extends JPanel {
                 }
 
                 @Override public void mouseReleased(MouseEvent event) {
+                    if (!interactionEnabled) {
+                        panning = false;
+                        dragging = null;
+                        dragOffset = null;
+                        connectingFrom = null;
+                        connectPoint = null;
+                        return;
+                    }
                     if (panning) {
                         panning = false;
                         panStart = null;
@@ -1420,6 +1479,9 @@ final class WorkflowPanel extends JPanel {
             });
             addMouseMotionListener(new MouseAdapter() {
                 @Override public void mouseDragged(MouseEvent event) {
+                    if (!interactionEnabled) {
+                        return;
+                    }
                     if (panning && panStart != null && viewStart != null) {
                         JViewport viewport = viewport();
                         if (viewport == null) return;
@@ -1445,7 +1507,7 @@ final class WorkflowPanel extends JPanel {
                 }
             });
             addMouseWheelListener(event -> {
-                if (event.isControlDown()) {
+                if (interactionEnabled && event.isControlDown()) {
                     if (event.getWheelRotation() < 0) {
                         zoomIn();
                     } else {
@@ -1454,6 +1516,19 @@ final class WorkflowPanel extends JPanel {
                     event.consume();
                 }
             });
+        }
+
+        void setInteractionEnabled(boolean enabled) {
+            interactionEnabled = enabled;
+            if (!enabled) {
+                panning = false;
+                dragging = null;
+                dragOffset = null;
+                connectingFrom = null;
+                connectPoint = null;
+            }
+            setCursor(java.awt.Cursor.getPredefinedCursor(
+                    enabled ? java.awt.Cursor.DEFAULT_CURSOR : java.awt.Cursor.WAIT_CURSOR));
         }
 
         private JViewport viewport() {

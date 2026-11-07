@@ -62,12 +62,19 @@ For a single file, add an index:
 
 ## Execution rules
 
-- Steps run in topological order; cycles and unknown dependencies are rejected before any job starts.
+- Steps respect their dependencies, but independent branches run concurrently. Cycles and unknown dependencies are rejected before any job starts.
 - Interactive tools cannot be automated workflow steps. Their result files remain available from the normal Results page, but they declare no workflow output ports.
-- A workflow contains at most 100 steps, and each step has a one-hour automation timeout.
-- With `continueOnError=false` (default), the first failure stops the workflow and remaining steps are marked `SKIPPED`.
+- A workflow contains at most 100 steps. Each step has a one-hour timeout by default.
+- Optional step fields:
+  - `retry`: automatic retries after a failed execution.
+  - `timeoutSeconds`: per-step timeout override.
+  - `continueOnError`: per-step override of the workflow failure policy.
+  - `when`: lightweight condition such as `{"$metric":"stats.sequences","gt":0}` or `{"$output":"split.parts","exists":true}`.
+- With `continueOnError=false` (default), the first failure stops scheduling new steps and remaining steps are marked `SKIPPED`; independent steps already running may finish.
 - With `continueOnError=true`, independent steps continue; steps that depend on a failed step are skipped.
+- A condition that is false marks the step `SKIPPED` with `WORKFLOW_CONDITION_FALSE`.
 - Partial completion is reported per step with `status`, `runId`, `outputs`, `metrics`, and `errorCode`.
+- Every run writes a snapshot and result under `workflow-runs/<runId>/` in the project.
 
 ## CLI
 
@@ -102,12 +109,16 @@ live DAG preview:
   of truth.
 - **Save** writes the workflow under `workflows/<name>.json` in the current
   project; saved files appear in the left list.
-- **Run** executes steps sequentially with the same output references, failure
-  policy, validation, and job records as the CLI/MCP runner.
-- The run log and node colors show `SUCCEEDED`, `FAILED`, and `SKIPPED`.
-
-The GUI runner is intentionally sequential; use the CLI/MCP workflow for
-scripted or remote execution. The JSON remains the portable source of truth.
+- **Run** executes independent branches concurrently with the same output
+  references, failure policy, validation, and job records as the CLI/MCP runner.
+- **Run from here** reuses successful upstream outputs and runs the selected step
+  plus its downstream steps.
+- The run log and node colors show `SUCCEEDED`, `FAILED`, and `SKIPPED`; running
+  nodes show live job progress.
+- The **History** tab lists persisted runs under `workflow-runs/`, including
+  counts and per-step statuses.
+- Editing is locked while a workflow is running. The JSON remains the portable
+  source of truth.
 
 ## Directory watch and schedules
 
