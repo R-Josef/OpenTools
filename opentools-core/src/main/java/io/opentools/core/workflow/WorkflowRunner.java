@@ -356,7 +356,15 @@ public final class WorkflowRunner {
         return job;
     }
 
-    private StepOutput readStepOutput(String runId, ToolDescriptor descriptor) throws Exception {
+    /**
+     * Reads one succeeded run's keyed outputs and metrics.
+     *
+     * @param runId run identifier
+     * @param descriptor tool descriptor that declares the output ports
+     * @return resolved step output
+     * @throws Exception when the result cannot be read
+     */
+    public StepOutput readStepOutput(String runId, ToolDescriptor descriptor) throws Exception {
         JobRecord job = execution.find(runId);
         Path resultPath = job.runDirectory().resolve("result.json");
         if (!Files.isRegularFile(resultPath)) {

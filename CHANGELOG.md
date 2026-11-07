@@ -21,6 +21,8 @@
 - Workflow step editing uses the selected tool's descriptor: parameters are
   generated as fields, and file parameters can bind an upstream output port
   without hand-writing a reference.
+- Selecting a workflow node shows its status, run id, elapsed time, outputs, and
+  error; failed steps can be retried from the same panel.
 
 ### Changed
 

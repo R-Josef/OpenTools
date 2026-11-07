@@ -5,7 +5,10 @@ import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolParameter;
 import io.opentools.core.tool.ToolRegistry;
+import io.opentools.core.job.JobRecord;
+import io.opentools.core.job.JobStatus;
 import io.opentools.core.job.ToolExecutionService;
+import io.opentools.core.workflow.StepOutput;
 import io.opentools.core.workflow.WorkflowProblem;
 import io.opentools.core.workflow.WorkflowRunner;
 import io.opentools.core.workspace.Project;
@@ -14,6 +17,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -24,6 +28,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -76,6 +81,11 @@ final class WorkflowPanel extends JPanel {
     private final JTextArea log = new JTextArea(8, 40);
     private final JTextArea problemArea = new JTextArea(6, 40);
     private final JTabbedPane bottomTabs = new JTabbedPane();
+    private final JTextArea stepDetails = new JTextArea(9, 30);
+    private final JLabel stepElapsed = new JLabel(" ");
+    private final JButton openStepRun = new JButton();
+    private final JButton retryStep = new JButton();
+    private final Map<String, Map<String, Object>> stepResults = new LinkedHashMap<>();
     private final JList<String> saved = new JList<>();
     private final JLabel status = new JLabel();
     private final JButton run = new JButton("Run");
@@ -148,9 +158,37 @@ final class WorkflowPanel extends JPanel {
         editorScroll.setBorder(BorderFactory.createEmptyBorder());
         JScrollPane canvasScroll = new JScrollPane(canvas);
         canvasScroll.setBorder(BorderFactory.createEmptyBorder());
+        stepDetails.setEditable(false);
+        stepDetails.setLineWrap(true);
+        stepDetails.setWrapStyleWord(true);
+        stepDetails.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        stepDetails.setText(session.language().text(
+                "workflows.details.empty", "Select a step to inspect its run."));
+        openStepRun.setText(session.language().text("workflows.details.open_run", "Open run folder"));
+        retryStep.setText(session.language().text("workflows.details.retry", "Retry step"));
+        openStepRun.setEnabled(false);
+        retryStep.setEnabled(false);
+        openStepRun.addActionListener(ignored -> openSelectedRun());
+        retryStep.addActionListener(ignored -> retrySelectedStep());
+        stepElapsed.setForeground(new java.awt.Color(96, 102, 108));
+        JPanel detailButtons = new JPanel(new GridLayout(0, 1, 4, 4));
+        detailButtons.add(openStepRun);
+        detailButtons.add(retryStep);
+        JPanel detailFooter = new JPanel(new BorderLayout(0, 4));
+        detailFooter.add(stepElapsed, BorderLayout.NORTH);
+        detailFooter.add(detailButtons, BorderLayout.CENTER);
+        JPanel detailPanel = new JPanel(new BorderLayout(0, 6));
+        detailPanel.setBorder(BorderFactory.createTitledBorder(session.language().text(
+                "workflows.details.title", "Step details")));
+        detailPanel.setPreferredSize(new Dimension(310, 100));
+        detailPanel.add(new JScrollPane(stepDetails), BorderLayout.CENTER);
+        detailPanel.add(detailFooter, BorderLayout.SOUTH);
+        JPanel canvasView = new JPanel(new BorderLayout(6, 0));
+        canvasView.add(canvasScroll, BorderLayout.CENTER);
+        canvasView.add(detailPanel, BorderLayout.EAST);
         JTabbedPane views = new JTabbedPane();
         views.addTab(session.language().text("workflows.editor", "Workflow JSON"), editorScroll);
-        views.addTab(session.language().text("workflows.preview", "DAG preview"), canvasScroll);
+        views.addTab(session.language().text("workflows.preview", "DAG preview"), canvasView);
         views.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
         JPanel rightPanel = new JPanel(new BorderLayout(0, 6));
         rightPanel.add(views, BorderLayout.CENTER);
@@ -194,6 +232,7 @@ final class WorkflowPanel extends JPanel {
                     "workflows.selected", "Selected: {0}", id));
             editStep.setEnabled(id != null);
             deleteStep.setEnabled(id != null);
+            showStepDetails(id);
         });
         refreshSaved();
         preview();
@@ -271,6 +310,7 @@ final class WorkflowPanel extends JPanel {
             WorkflowSpec spec = parse(editor.getText());
             List<WorkflowProblem> problems = WorkflowRunner.problems(coreSpec(spec), session.registry());
             current = spec;
+            clearRunState();
             canvas.setSpec(spec);
             applyProblems(problems);
             if (!problems.isEmpty()) {
@@ -297,6 +337,7 @@ final class WorkflowPanel extends JPanel {
     private void preview() {
         try {
             clearProblems();
+            clearRunState();
             WorkflowSpec spec = parse(editor.getText());
             topologicalOrder(spec);
             current = spec;
@@ -429,6 +470,7 @@ final class WorkflowPanel extends JPanel {
         run.setEnabled(false);
         editor.setEnabled(false);
         log.setText("");
+        clearRunState();
         ToolExecutionService execution = session.execution();
         ToolRegistry registry = session.registry();
         Project project = session.project();
@@ -450,7 +492,7 @@ final class WorkflowPanel extends JPanel {
                             }
                         }
                 );
-                applyResult(result);
+                SwingUtilities.invokeLater(() -> applyResult(result));
             } catch (Exception ex) {
                 SwingUtilities.invokeLater(() -> {
                     status.setText(session.language().text("workflows.status.invalid",
@@ -467,24 +509,293 @@ final class WorkflowPanel extends JPanel {
     }
 
     private void applyResult(Map<String, Object> result) {
-        Map<String, String> statuses = new LinkedHashMap<>();
+        stepResults.clear();
         Object steps = result.get("steps");
         if (steps instanceof List<?> list) {
             for (Object item : list) {
-                if (item instanceof Map<?, ?> step) {
-                    statuses.put(String.valueOf(step.get("id")), String.valueOf(step.get("status")));
+                Map<String, Object> step = stringMap(item);
+                if (!step.isEmpty()) {
+                    stepResults.put(String.valueOf(step.get("id")), step);
                 }
             }
+        }
+        refreshCanvasStatuses();
+        if (selectedId != null) {
+            showStepDetails(selectedId);
         }
         long succeeded = number(result.get("succeeded"));
         long failed = number(result.get("failed"));
         long skipped = number(result.get("skipped"));
-        SwingUtilities.invokeLater(() -> {
-            canvas.setStatuses(statuses);
-            status.setText(session.language().text("workflows.status.finished",
-                    "Workflow finished: {0} succeeded, {1} failed, {2} skipped.",
-                    succeeded, failed, skipped));
+        status.setText(session.language().text("workflows.status.finished",
+                "Workflow finished: {0} succeeded, {1} failed, {2} skipped.",
+                succeeded, failed, skipped));
+    }
+
+    private void refreshCanvasStatuses() {
+        Map<String, String> statuses = new LinkedHashMap<>();
+        Map<String, String> meta = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, Object>> entry : stepResults.entrySet()) {
+            Map<String, Object> step = entry.getValue();
+            String state = String.valueOf(step.get("status"));
+            statuses.put(entry.getKey(), state);
+            String runId = String.valueOf(step.getOrDefault("runId", ""));
+            int outputs = countOutputs(step.get("outputs"));
+            StringBuilder text = new StringBuilder(state);
+            if (!runId.isBlank()) {
+                text.append(" · ").append(runId, 0, Math.min(8, runId.length()));
+            }
+            if (outputs > 0) {
+                text.append(" · ").append(outputs).append(" out");
+            }
+            meta.put(entry.getKey(), text.toString());
+        }
+        canvas.setStatuses(statuses);
+        canvas.setMeta(meta);
+    }
+
+    private void showStepDetails(String id) {
+        String stepId = id == null ? selectedId : id;
+        if (stepId == null) {
+            clearStepDetails();
+            return;
+        }
+        Step step = current == null ? null : current.steps().stream()
+                .filter(candidate -> candidate.id().equals(stepId))
+                .findFirst()
+                .orElse(null);
+        if (step == null) {
+            clearStepDetails();
+            return;
+        }
+        Map<String, Object> result = stepResults.get(stepId);
+        StringBuilder text = new StringBuilder();
+        text.append(language("workflows.details.step", "Step: {0}", stepId)).append('\n');
+        text.append(language("workflows.details.tool", "Tool: {0}", step.toolId())).append('\n');
+        if (result == null) {
+            text.append(language("workflows.details.not_run", "No run recorded."));
+            stepDetails.setText(text.toString());
+            stepElapsed.setText(" ");
+            openStepRun.setEnabled(false);
+            retryStep.setEnabled(false);
+            return;
+        }
+        String state = String.valueOf(result.getOrDefault("status", ""));
+        String runId = String.valueOf(result.getOrDefault("runId", ""));
+        text.append(language("workflows.details.status", "Status: {0}", state)).append('\n');
+        if (!runId.isBlank()) {
+            text.append(language("workflows.details.run", "Run: {0}", runId)).append('\n');
+        }
+        Object error = result.get("errorMessage");
+        if (error != null && !String.valueOf(error).isBlank()) {
+            text.append(language("workflows.details.error", "Error: {0}", error)).append('\n');
+        }
+        text.append(language("workflows.details.outputs", "Outputs:")).append('\n');
+        appendOutputs(text, result.get("outputs"));
+        stepDetails.setText(text.toString());
+        stepDetails.setCaretPosition(0);
+        openStepRun.setEnabled(!runId.isBlank());
+        retryStep.setEnabled(!runId.isBlank() && !"SUCCEEDED".equals(state));
+        stepElapsed.setText(" ");
+        if (!runId.isBlank()) {
+            loadElapsed(stepId, runId);
+        }
+    }
+
+    private void appendOutputs(StringBuilder text, Object outputs) {
+        if (outputs instanceof Map<?, ?> ports && !ports.isEmpty()) {
+            for (Map.Entry<?, ?> entry : ports.entrySet()) {
+                Map<String, Object> port = stringMap(entry.getValue());
+                String title = String.valueOf(port.getOrDefault("title", entry.getKey()));
+                text.append("  ").append(entry.getKey()).append(" · ").append(title).append('\n');
+                Object artifacts = port.get("artifacts");
+                if (artifacts instanceof List<?> list) {
+                    for (Object item : list) {
+                        Map<String, Object> artifact = stringMap(item);
+                        String path = String.valueOf(artifact.getOrDefault("path", ""));
+                        if (!path.isBlank()) {
+                            text.append("    ").append(path).append('\n');
+                        }
+                    }
+                }
+            }
+        } else {
+            text.append("  ").append(language("workflows.details.no_outputs", "No outputs recorded.")).append('\n');
+        }
+    }
+
+    private void loadElapsed(String id, String runId) {
+        ToolExecutionService execution = session.execution();
+        Thread.ofVirtual().start(() -> {
+            try {
+                JobRecord job = execution.find(runId);
+                String elapsed = elapsed(job);
+                SwingUtilities.invokeLater(() -> {
+                    if (id.equals(selectedId)) {
+                        stepElapsed.setText(language("workflows.details.elapsed", "Elapsed: {0}", elapsed));
+                    }
+                });
+            } catch (Exception ignored) {
+                // The run may have been removed while the panel was open.
+            }
         });
+    }
+
+    private void clearStepDetails() {
+        stepDetails.setText(session.language().text(
+                "workflows.details.empty", "Select a step to inspect its run."));
+        stepElapsed.setText(" ");
+        openStepRun.setEnabled(false);
+        retryStep.setEnabled(false);
+    }
+
+    private void clearRunState() {
+        stepResults.clear();
+        canvas.setStatuses(Map.of());
+        canvas.setMeta(Map.of());
+        clearStepDetails();
+    }
+
+    private void openSelectedRun() {
+        Map<String, Object> result = selectedId == null ? null : stepResults.get(selectedId);
+        String runId = result == null ? "" : String.valueOf(result.getOrDefault("runId", ""));
+        if (runId.isBlank()) {
+            return;
+        }
+        try {
+            JobRecord job = session.execution().find(runId);
+            openPath(job.runDirectory());
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "OpenTools", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void retrySelectedStep() {
+        String id = selectedId;
+        Map<String, Object> result = id == null ? null : stepResults.get(id);
+        String runId = result == null ? "" : String.valueOf(result.getOrDefault("runId", ""));
+        if (runId.isBlank()) {
+            return;
+        }
+        retryStep.setEnabled(false);
+        stepElapsed.setText(language("workflows.details.retrying", "Retrying..."));
+        ToolExecutionService execution = session.execution();
+        Project project = session.project();
+        Thread.ofVirtual().start(() -> {
+            try {
+                String next = execution.retry(project, runId);
+                JobRecord job = awaitJob(execution, next);
+                ToolDescriptor descriptor = session.registry().find(job.toolId())
+                        .orElseThrow(() -> new IllegalStateException("Tool is no longer registered: " + job.toolId()))
+                        .descriptor();
+                StepOutput output = new WorkflowRunner(session.registry(), execution, project)
+                        .readStepOutput(next, descriptor);
+                SwingUtilities.invokeLater(() -> {
+                    Map<String, Object> updated = new LinkedHashMap<>(result);
+                    updated.put("runId", next);
+                    updated.put("status", job.status().name());
+                    updated.put("errorCode", job.errorCode());
+                    updated.put("errorMessage", job.errorMessage());
+                    updated.put("outputs", outputsToMap(output.outputs()));
+                    updated.put("metrics", output.metrics());
+                    stepResults.put(id, updated);
+                    refreshCanvasStatuses();
+                    showStepDetails(id);
+                    status.setText(language("workflows.details.retry_done",
+                            "Step {0} retried: {1}.", id, job.status().name()));
+                });
+            } catch (Exception ex) {
+                SwingUtilities.invokeLater(() -> {
+                    stepElapsed.setText(language("workflows.details.retry_failed",
+                            "Retry failed: {0}", rootMessage(ex)));
+                    retryStep.setEnabled(true);
+                });
+            }
+        });
+    }
+
+    private static JobRecord awaitJob(ToolExecutionService execution, String runId) throws Exception {
+        JobRecord job = execution.find(runId);
+        long deadline = System.nanoTime() + 3_600_000_000_000L;
+        while ((job.status() == JobStatus.QUEUED || job.status() == JobStatus.RUNNING)
+                && System.nanoTime() < deadline) {
+            Thread.sleep(200);
+            job = execution.find(runId);
+        }
+        return job;
+    }
+
+    private static String elapsed(JobRecord job) {
+        if (job.startedAt() == null) {
+            return "—";
+        }
+        java.time.Instant end = job.finishedAt() == null ? java.time.Instant.now() : job.finishedAt();
+        long millis = java.time.Duration.between(job.startedAt(), end).toMillis();
+        if (millis < 1000) {
+            return millis + " ms";
+        }
+        return String.format(java.util.Locale.ROOT, "%.1f s", millis / 1000.0);
+    }
+
+    private static Map<String, Object> outputsToMap(Map<String, io.opentools.core.workflow.OutputValue> outputs) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (Map.Entry<String, io.opentools.core.workflow.OutputValue> entry : outputs.entrySet()) {
+            map.put(entry.getKey(), entry.getValue().toMap());
+        }
+        return map;
+    }
+
+    private static int countOutputs(Object outputs) {
+        if (!(outputs instanceof Map<?, ?> ports)) {
+            return 0;
+        }
+        int count = 0;
+        for (Object value : ports.values()) {
+            Map<String, Object> port = stringMap(value);
+            Object artifacts = port.get("artifacts");
+            if (artifacts instanceof List<?> list) {
+                count += list.size();
+            }
+        }
+        return count;
+    }
+
+    private static Map<String, Object> stringMap(Object value) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (value instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                result.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    private String language(String key, String fallback, Object... arguments) {
+        return session.language().text(key, fallback, arguments);
+    }
+
+    private static String rootMessage(Throwable throwable) {
+        Throwable current = throwable;
+        while (current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current.getMessage() == null ? current.getClass().getSimpleName() : current.getMessage();
+    }
+
+    private void openPath(Path path) {
+        if (path == null) {
+            return;
+        }
+        try {
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                JOptionPane.showMessageDialog(this, path.toString(), "OpenTools", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            Desktop.getDesktop().open(path.toFile());
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, rootMessage(ex),
+                    session.language().text("dialog.cannot_open", "Cannot open"),
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private static long number(Object value) {
@@ -572,13 +883,11 @@ final class WorkflowPanel extends JPanel {
         }
     }
 
-    private record StepOutput(String runId, List<String> outputs, Map<String, Object> metrics) {
-    }
-
     static final class WorkflowCanvas extends JPanel {
         private WorkflowSpec spec;
         private String error;
         private Map<String, String> statuses = Map.of();
+        private Map<String, String> meta = Map.of();
         private Map<String, String> problems = Map.of();
         private Map<String, Map<String, String>> incoming = new LinkedHashMap<>();
         private final Map<String, Point> positions = new LinkedHashMap<>();
@@ -631,6 +940,7 @@ final class WorkflowPanel extends JPanel {
             this.spec = spec;
             this.error = null;
             this.statuses = Map.of();
+            this.meta = Map.of();
             buildEdges();
             positions.keySet().removeIf(id -> spec.steps().stream().noneMatch(step -> step.id().equals(id)));
             if (selectedId != null && spec.steps().stream().noneMatch(step -> step.id().equals(selectedId))) {
@@ -673,6 +983,7 @@ final class WorkflowPanel extends JPanel {
             this.positions.clear();
             this.incoming.clear();
             this.problems = Map.of();
+            this.meta = Map.of();
             selectionListener.accept(null);
             repaint();
         }
@@ -734,6 +1045,11 @@ final class WorkflowPanel extends JPanel {
 
         void setStatuses(Map<String, String> statuses) {
             this.statuses = statuses == null ? Map.of() : Map.copyOf(statuses);
+            repaint();
+        }
+
+        void setMeta(Map<String, String> meta) {
+            this.meta = meta == null ? Map.of() : Map.copyOf(meta);
             repaint();
         }
 
@@ -837,6 +1153,12 @@ final class WorkflowPanel extends JPanel {
                     g.drawString(step.toolId(), point.x + 12, point.y + 40);
                     if (!state.isBlank()) {
                         g.drawString(state, point.x + 110, point.y + 40);
+                    }
+                    String extra = meta.getOrDefault(step.id(), "");
+                    if (!extra.isBlank()) {
+                        g.setFont(getFont().deriveFont(Font.PLAIN, 10f));
+                        g.setColor(new java.awt.Color(96, 102, 108));
+                        g.drawString(extra, point.x + 12, point.y + 52);
                     }
                 }
             } finally {
