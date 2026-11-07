@@ -699,8 +699,9 @@ public final class WorkflowRunner {
                         "Adjust the workflow and run it again.");
             }
             throw new WorkflowException("WORKFLOW_TIMEOUT",
-                    "Workflow step exceeded the one-hour automation timeout: " + runId,
-                    "Inspect the running job or split the workload.");
+                    "Workflow step exceeded its " + timeoutSeconds
+                            + "-second automation timeout: " + runId,
+                    "Inspect the running job, increase timeoutSeconds, or split the workload.");
         }
         return job;
     }
