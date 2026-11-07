@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.6-SNAPSHOT
+## 0.13.7-SNAPSHOT
 
 ### Added
 

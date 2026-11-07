@@ -63,16 +63,16 @@ OpenTools 是一个本地优先、工具驱动的开源生物信息学工作台�
 
 ## 下载
 
-最新快照 `0.13.6-SNAPSHOT` 提供四个便携包和一个共享的对应源码包。每个归档在
+最新快照 `0.13.7-SNAPSHOT` 提供四个便携包和一个共享的对应源码包。每个归档在
 同一 Release 中都带有对应的 `.sha256.json` 校验文件。
 
 | 下载项 | 归档 | 校验 |
 | --- | --- | --- |
-| Windows x64 | [opentools-0.13.6-SNAPSHOT-windows-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-windows-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-windows-x64.zip.sha256.json) |
-| Linux x64 | [opentools-0.13.6-SNAPSHOT-linux-x64.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-linux-x64.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-linux-x64.tar.gz.sha256.json) |
-| macOS x64（Intel） | [opentools-0.13.6-SNAPSHOT-macos-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-macos-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-macos-x64.zip.sha256.json) |
-| macOS arm64（Apple Silicon） | [opentools-0.13.6-SNAPSHOT-macos-arm64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-macos-arm64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-macos-arm64.zip.sha256.json) |
-| 对应源码 | [opentools-0.13.6-SNAPSHOT-corresponding-sources.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-corresponding-sources.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.6-SNAPSHOT/opentools-0.13.6-SNAPSHOT-corresponding-sources.tar.gz.sha256.json) |
+| Windows x64 | [opentools-0.13.7-SNAPSHOT-windows-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-windows-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-windows-x64.zip.sha256.json) |
+| Linux x64 | [opentools-0.13.7-SNAPSHOT-linux-x64.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-linux-x64.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-linux-x64.tar.gz.sha256.json) |
+| macOS x64（Intel） | [opentools-0.13.7-SNAPSHOT-macos-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-macos-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-macos-x64.zip.sha256.json) |
+| macOS arm64（Apple Silicon） | [opentools-0.13.7-SNAPSHOT-macos-arm64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-macos-arm64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-macos-arm64.zip.sha256.json) |
+| 对应源码 | [opentools-0.13.7-SNAPSHOT-corresponding-sources.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-corresponding-sources.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.7-SNAPSHOT/opentools-0.13.7-SNAPSHOT-corresponding-sources.tar.gz.sha256.json) |
 
 [浏览全部 Release](https://github.com/R-Josef/OpenTools/releases) ·
 [最新 Release](https://github.com/R-Josef/OpenTools/releases/latest)
