@@ -8,6 +8,7 @@ import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolParameter;
 import io.opentools.api.tool.ToolRequest;
 import io.opentools.api.tool.ToolResult;
+import io.opentools.core.workflow.WorkflowRunner;
 import io.opentools.core.workflow.WorkflowSpec;
 import io.opentools.core.workflow.WorkflowStep;
 import org.junit.jupiter.api.Test;
@@ -99,6 +100,9 @@ final class WorkflowStructuredReferenceTest {
                     new WorkflowStep("preview", "table.preview",
                             Map.of("input", Map.of("$output", "stats.missing")), List.of())
             ));
+            assertTrue(WorkflowRunner.problems(spec, runtime.registry()).stream()
+                    .anyMatch(problem -> "preview".equals(problem.stepId())
+                            && "OUTPUT_PORT_UNKNOWN".equals(problem.code())));
             AutomationException error = assertThrows(AutomationException.class,
                     () -> runtime.toolAutomation().runWorkflow(spec));
             assertEquals("OUTPUT_PORT_UNKNOWN", error.code());

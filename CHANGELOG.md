@@ -15,6 +15,12 @@
 - Opening an executable or script from the Outputs tab asks for confirmation
   after checking ELF, PE, Mach-O, shebang, extension, and POSIX executable-bit
   signals.
+- The Workflows page switches between the JSON editor and DAG preview in one
+  tabbed area. The DAG draws data edges from output/metric/run references, marks
+  steps with validation problems, and the Problems tab lists them.
+- Workflow step editing uses the selected tool's descriptor: parameters are
+  generated as fields, and file parameters can bind an upstream output port
+  without hand-writing a reference.
 
 ### Changed
 

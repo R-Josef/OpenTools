@@ -1,12 +1,12 @@
 package io.opentools.ui;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolParameter;
 import io.opentools.core.tool.ToolRegistry;
 import io.opentools.core.job.ToolExecutionService;
+import io.opentools.core.workflow.WorkflowProblem;
 import io.opentools.core.workflow.WorkflowRunner;
 import io.opentools.core.workspace.Project;
 
@@ -14,12 +14,11 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
-import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -31,9 +30,6 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
@@ -78,6 +74,8 @@ final class WorkflowPanel extends JPanel {
     private final JTextArea editor = new JTextArea();
     private final WorkflowCanvas canvas = new WorkflowCanvas();
     private final JTextArea log = new JTextArea(8, 40);
+    private final JTextArea problemArea = new JTextArea(6, 40);
+    private final JTabbedPane bottomTabs = new JTabbedPane();
     private final JList<String> saved = new JList<>();
     private final JLabel status = new JLabel();
     private final JButton run = new JButton("Run");
@@ -147,13 +145,15 @@ final class WorkflowPanel extends JPanel {
             @Override public void changedUpdate(DocumentEvent event) { preview(); }
         });
         JScrollPane editorScroll = new JScrollPane(editor);
-        editorScroll.setBorder(BorderFactory.createTitledBorder(session.language().text("workflows.editor", "Workflow JSON")));
+        editorScroll.setBorder(BorderFactory.createEmptyBorder());
         JScrollPane canvasScroll = new JScrollPane(canvas);
-        canvasScroll.setBorder(BorderFactory.createTitledBorder(session.language().text("workflows.preview", "DAG preview")));
-        JSplitPane editAndCanvas = new JSplitPane(JSplitPane.VERTICAL_SPLIT, editorScroll, canvasScroll);
-        editAndCanvas.setResizeWeight(0.55);
+        canvasScroll.setBorder(BorderFactory.createEmptyBorder());
+        JTabbedPane views = new JTabbedPane();
+        views.addTab(session.language().text("workflows.editor", "Workflow JSON"), editorScroll);
+        views.addTab(session.language().text("workflows.preview", "DAG preview"), canvasScroll);
+        views.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
         JPanel rightPanel = new JPanel(new BorderLayout(0, 6));
-        rightPanel.add(editAndCanvas, BorderLayout.CENTER);
+        rightPanel.add(views, BorderLayout.CENTER);
         rightPanel.add(stepActions, BorderLayout.SOUTH);
         JSplitPane main = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
         main.setResizeWeight(0.18);
@@ -161,10 +161,19 @@ final class WorkflowPanel extends JPanel {
 
         log.setEditable(false);
         log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        problemArea.setEditable(false);
+        problemArea.setLineWrap(true);
+        problemArea.setWrapStyleWord(true);
+        problemArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        problemArea.setText(session.language().text("workflows.problems.none", "No problems."));
         JScrollPane logScroll = new JScrollPane(log);
-        logScroll.setBorder(BorderFactory.createTitledBorder(session.language().text("workflows.log", "Run log")));
+        logScroll.setBorder(BorderFactory.createEmptyBorder());
+        JScrollPane problemScroll = new JScrollPane(problemArea);
+        problemScroll.setBorder(BorderFactory.createEmptyBorder());
+        bottomTabs.addTab(session.language().text("workflows.log", "Run log"), logScroll);
+        bottomTabs.addTab(session.language().text("workflows.problems", "Problems"), problemScroll);
         JPanel bottom = new JPanel(new BorderLayout(0, 8));
-        bottom.add(logScroll, BorderLayout.CENTER);
+        bottom.add(bottomTabs, BorderLayout.CENTER);
         add(bottom, BorderLayout.SOUTH);
 
         create.addActionListener(ignored -> {
@@ -260,15 +269,24 @@ final class WorkflowPanel extends JPanel {
     private boolean validateWorkflow(boolean updateStatus) {
         try {
             WorkflowSpec spec = parse(editor.getText());
-            WorkflowRunner.validate(coreSpec(spec), session.registry());
+            List<WorkflowProblem> problems = WorkflowRunner.problems(coreSpec(spec), session.registry());
             current = spec;
             canvas.setSpec(spec);
+            applyProblems(problems);
+            if (!problems.isEmpty()) {
+                if (updateStatus) {
+                    status.setText(session.language().text(
+                            "workflows.status.problems", "Invalid workflow: {0} problem(s).", problems.size()));
+                }
+                return false;
+            }
             if (updateStatus) {
                 status.setText(session.language().text("workflows.status.valid", "Valid workflow: {0} steps.", spec.steps().size()));
             }
             return true;
         } catch (Exception ex) {
             canvas.setError(ex.getMessage());
+            showProblemText(ex.getMessage());
             if (updateStatus) {
                 status.setText(session.language().text("workflows.status.invalid", "Invalid workflow: {0}", ex.getMessage()));
             }
@@ -278,6 +296,7 @@ final class WorkflowPanel extends JPanel {
 
     private void preview() {
         try {
+            clearProblems();
             WorkflowSpec spec = parse(editor.getText());
             topologicalOrder(spec);
             current = spec;
@@ -287,11 +306,44 @@ final class WorkflowPanel extends JPanel {
         }
     }
 
+    private void applyProblems(List<WorkflowProblem> problems) {
+        Map<String, String> byStep = new LinkedHashMap<>();
+        StringBuilder text = new StringBuilder();
+        for (WorkflowProblem problem : problems) {
+            String prefix = problem.stepId().isBlank()
+                    ? session.language().text("workflows.problems.workflow", "Workflow")
+                    : problem.stepId();
+            text.append(prefix).append(": ").append(problem.message()).append('\n');
+            if (!problem.stepId().isBlank()) {
+                byStep.merge(problem.stepId(), problem.message(), (first, second) -> first + "\n" + second);
+            }
+        }
+        problemArea.setText(text.isEmpty()
+                ? session.language().text("workflows.problems.none", "No problems.")
+                : text.toString().stripTrailing());
+        problemArea.setCaretPosition(0);
+        canvas.setProblems(byStep);
+        if (!problems.isEmpty()) {
+            bottomTabs.setSelectedIndex(1);
+        }
+    }
+
+    private void clearProblems() {
+        problemArea.setText(session.language().text("workflows.problems.none", "No problems."));
+        canvas.setProblems(Map.of());
+    }
+
+    private void showProblemText(String message) {
+        problemArea.setText(message == null ? "" : message);
+        problemArea.setCaretPosition(0);
+        bottomTabs.setSelectedIndex(1);
+    }
+
     private void addStep() {
         try {
             WorkflowSpec spec = parse(editor.getText());
             topologicalOrder(spec);
-            Step step = stepDialog(new Step(uniqueId(spec), "fasta.stats", Map.of(), List.of()));
+            Step step = stepDialog(spec, new Step(uniqueId(spec), "fasta.stats", Map.of(), List.of()));
             if (step == null) return;
             List<Step> steps = new ArrayList<>(spec.steps());
             steps.add(step);
@@ -307,7 +359,7 @@ final class WorkflowPanel extends JPanel {
             Step existing = spec.steps().stream()
                     .filter(step -> step.id().equals(selectedId)).findFirst().orElse(null);
             if (existing == null) return;
-            Step changed = stepDialog(existing);
+            Step changed = stepDialog(spec, existing);
             if (changed == null) return;
             List<Step> steps = spec.steps().stream()
                     .map(step -> step.id().equals(existing.id()) ? changed : step)
@@ -337,70 +389,15 @@ final class WorkflowPanel extends JPanel {
         }
     }
 
-    private Step stepDialog(Step initial) throws Exception {
-        JTextField id = new JTextField(initial.id());
-        JTextField toolId = new JTextField(initial.toolId());
-        JTextField depends = new JTextField(String.join(",", initial.dependsOn()));
-        JTextArea parameters = new JTextArea(JSON.writerWithDefaultPrettyPrinter()
-                .writeValueAsString(initial.parameters()), 7, 34);
-        parameters.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        JPanel textFields = new JPanel(new GridBagLayout());
-        GridBagConstraints labelConstraints = new GridBagConstraints();
-        labelConstraints.gridx = 0;
-        labelConstraints.anchor = GridBagConstraints.WEST;
-        labelConstraints.insets = new Insets(3, 0, 3, 8);
-        GridBagConstraints fieldConstraints = new GridBagConstraints();
-        fieldConstraints.gridx = 1;
-        fieldConstraints.weightx = 1;
-        fieldConstraints.fill = GridBagConstraints.HORIZONTAL;
-        fieldConstraints.insets = new Insets(3, 0, 3, 0);
-        addDialogRow(textFields, labelConstraints, fieldConstraints,
-                new JLabel(session.language().text("workflows.step.id", "Step ID")), id, 0);
-        addDialogRow(textFields, labelConstraints, fieldConstraints,
-                new JLabel(session.language().text("workflows.step.tool", "Tool ID")), toolId, 1);
-        addDialogRow(textFields, labelConstraints, fieldConstraints,
-                new JLabel(session.language().text("workflows.step.depends", "Depends on")), depends, 2);
-        JPanel parameterPanel = new JPanel(new BorderLayout(0, 4));
-        parameterPanel.add(new JLabel(session.language().text(
-                "workflows.step.parameters", "Parameters JSON")), BorderLayout.NORTH);
-        parameterPanel.add(new JScrollPane(parameters), BorderLayout.CENTER);
-        JPanel form = new JPanel(new BorderLayout(0, 8));
-        form.add(textFields, BorderLayout.NORTH);
-        form.add(parameterPanel, BorderLayout.CENTER);
-        form.setPreferredSize(new Dimension(560, 330));
-        int choice = JOptionPane.showConfirmDialog(this, form,
-                session.language().text("workflows.step.dialog", "Workflow step"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return null;
-        String stepId = id.getText().trim();
-        String stepTool = toolId.getText().trim();
-        if (stepId.isBlank() || stepTool.isBlank()) {
-            throw new IllegalArgumentException("Step ID and tool ID are required.");
-        }
-        Map<String, Object> values = JSON.readValue(parameters.getText(),
-                new TypeReference<Map<String, Object>>() { });
-        List<String> dependencies = new ArrayList<>();
-        for (String dependency : depends.getText().split(",")) {
-            if (!dependency.isBlank()) dependencies.add(dependency.trim());
-        }
-        if (dependencies.contains(stepId)) {
-            throw new IllegalArgumentException("A step cannot depend on itself.");
-        }
-        return new Step(stepId, stepTool, values, dependencies);
-    }
-
-    private static void addDialogRow(
-            JPanel panel,
-            GridBagConstraints labelConstraints,
-            GridBagConstraints fieldConstraints,
-            JLabel label,
-            JTextField field,
-            int row
-    ) {
-        labelConstraints.gridy = row;
-        fieldConstraints.gridy = row;
-        panel.add(label, labelConstraints);
-        panel.add(field, fieldConstraints);
+    private Step stepDialog(WorkflowSpec spec, Step initial) {
+        return WorkflowStepDialog.show(
+                this,
+                spec,
+                initial,
+                session.registry(),
+                session.language(),
+                session.toolText()
+        );
     }
 
     private void applySpec(WorkflowSpec spec) throws Exception {
@@ -582,6 +579,8 @@ final class WorkflowPanel extends JPanel {
         private WorkflowSpec spec;
         private String error;
         private Map<String, String> statuses = Map.of();
+        private Map<String, String> problems = Map.of();
+        private Map<String, Map<String, String>> incoming = new LinkedHashMap<>();
         private final Map<String, Point> positions = new LinkedHashMap<>();
         private String selectedId;
         private Consumer<String> selectionListener = ignored -> { };
@@ -632,6 +631,7 @@ final class WorkflowPanel extends JPanel {
             this.spec = spec;
             this.error = null;
             this.statuses = Map.of();
+            buildEdges();
             positions.keySet().removeIf(id -> spec.steps().stream().noneMatch(step -> step.id().equals(id)));
             if (selectedId != null && spec.steps().stream().noneMatch(step -> step.id().equals(selectedId))) {
                 selectedId = null;
@@ -671,12 +671,74 @@ final class WorkflowPanel extends JPanel {
             this.error = error;
             this.selectedId = null;
             this.positions.clear();
+            this.incoming.clear();
+            this.problems = Map.of();
             selectionListener.accept(null);
             repaint();
         }
 
+        private void buildEdges() {
+            incoming.clear();
+            if (spec == null) {
+                return;
+            }
+            for (Step step : spec.steps()) {
+                Map<String, String> sources = new LinkedHashMap<>();
+                for (String dependency : step.dependsOn()) {
+                    sources.put(dependency, "");
+                }
+                collectReferences(step.parameters(), sources);
+                incoming.put(step.id(), sources);
+            }
+        }
+
+        private static void collectReferences(Object value, Map<String, String> sources) {
+            if (value instanceof Map<?, ?> map) {
+                if (map.containsKey("$output")) {
+                    String[] parts = referenceParts(String.valueOf(map.get("$output")));
+                    if (parts != null) {
+                        sources.put(parts[0], parts[1]);
+                    }
+                    return;
+                }
+                if (map.containsKey("$metric")) {
+                    String[] parts = referenceParts(String.valueOf(map.get("$metric")));
+                    if (parts != null) {
+                        sources.put(parts[0], "metric " + parts[1]);
+                    }
+                    return;
+                }
+                if (map.containsKey("$runId")) {
+                    sources.put(String.valueOf(map.get("$runId")), "runId");
+                    return;
+                }
+                for (Object nested : map.values()) {
+                    collectReferences(nested, sources);
+                }
+                return;
+            }
+            if (value instanceof List<?> list) {
+                for (Object nested : list) {
+                    collectReferences(nested, sources);
+                }
+            }
+        }
+
+        private static String[] referenceParts(String value) {
+            int dot = value == null ? -1 : value.indexOf('.');
+            if (dot <= 0 || dot == value.length() - 1) {
+                return null;
+            }
+            return new String[]{value.substring(0, dot), value.substring(dot + 1)};
+        }
+
         void setStatuses(Map<String, String> statuses) {
             this.statuses = statuses == null ? Map.of() : Map.copyOf(statuses);
+            repaint();
+        }
+
+        void setProblems(Map<String, String> problems) {
+            this.problems = problems == null ? Map.of() : Map.copyOf(problems);
             repaint();
         }
 
@@ -707,20 +769,40 @@ final class WorkflowPanel extends JPanel {
                 }
                 if (spec == null) return;
                 Map<String, java.awt.Point> points = positions;
-                g.setStroke(new java.awt.BasicStroke(1.4f));
                 for (Step step : spec.steps()) {
                     java.awt.Point target = points.get(step.id());
-                    for (String dependency : step.dependsOn()) {
-                        java.awt.Point source = points.get(dependency);
+                    Map<String, String> sources = incoming.getOrDefault(step.id(), Map.of());
+                    for (Map.Entry<String, String> edge : sources.entrySet()) {
+                        java.awt.Point source = points.get(edge.getKey());
                         if (source == null || target == null) continue;
-                        g.setColor(new java.awt.Color(150, 160, 170));
+                        boolean data = edge.getValue() != null && !edge.getValue().isBlank();
+                        g.setColor(data
+                                ? new java.awt.Color(45, 110, 180)
+                                : new java.awt.Color(150, 160, 170));
+                        g.setStroke(data
+                                ? new java.awt.BasicStroke(2.0f)
+                                : new java.awt.BasicStroke(
+                                        1.2f,
+                                        java.awt.BasicStroke.CAP_BUTT,
+                                        java.awt.BasicStroke.JOIN_ROUND,
+                                        0,
+                                        new float[]{5f, 4f},
+                                        0));
                         QuadCurve2D curve = new QuadCurve2D.Double(
                                 source.x + 160, source.y + 28,
                                 (source.x + 160 + target.x) / 2.0, (source.y + target.y) / 2.0 - 24,
                                 target.x, target.y + 28);
                         g.draw(curve);
+                        if (data) {
+                            g.setFont(getFont().deriveFont(Font.PLAIN, 10f));
+                            g.setColor(new java.awt.Color(45, 110, 180));
+                            g.drawString(edge.getValue(),
+                                    (source.x + 160 + target.x) / 2,
+                                    (source.y + target.y) / 2 - 10);
+                        }
                     }
                 }
+                g.setStroke(new java.awt.BasicStroke(1.4f));
                 for (Step step : spec.steps()) {
                     java.awt.Point point = points.get(step.id());
                     String state = statuses.getOrDefault(step.id(), "");
@@ -732,11 +814,21 @@ final class WorkflowPanel extends JPanel {
                     });
                     g.fillRoundRect(point.x, point.y, 160, 56, 12, 12);
                     boolean selected = step.id().equals(selectedId);
-                    g.setColor(selected
+                    boolean invalid = problems.containsKey(step.id());
+                    g.setColor(invalid
+                            ? new java.awt.Color(190, 55, 55)
+                            : selected
                             ? new java.awt.Color(35, 110, 190)
                             : new java.awt.Color(70, 110, 130));
-                    g.setStroke(new java.awt.BasicStroke(selected ? 2.6f : 1.2f));
+                    g.setStroke(new java.awt.BasicStroke(invalid ? 2.8f : selected ? 2.6f : 1.2f));
                     g.drawRoundRect(point.x, point.y, 160, 56, 12, 12);
+                    if (invalid) {
+                        g.setColor(new java.awt.Color(190, 55, 55));
+                        g.fillOval(point.x + 141, point.y + 6, 15, 15);
+                        g.setColor(java.awt.Color.WHITE);
+                        g.setFont(getFont().deriveFont(Font.BOLD, 11f));
+                        g.drawString("!", point.x + 146, point.y + 18);
+                    }
                     g.setStroke(new java.awt.BasicStroke(1.4f));
                     g.setColor(new java.awt.Color(38, 58, 70));
                     g.setFont(getFont().deriveFont(Font.BOLD, 13f));
@@ -752,16 +844,12 @@ final class WorkflowPanel extends JPanel {
             }
         }
 
-        private static Map<String, Integer> depths(WorkflowSpec spec) {
+        private Map<String, Integer> depths(WorkflowSpec spec) {
             Map<String, Integer> depths = new LinkedHashMap<>();
             for (String id : topologicalOrder(spec)) {
                 int depth = 0;
-                for (Step step : spec.steps()) {
-                    if (step.id().equals(id)) {
-                        for (String dependency : step.dependsOn()) {
-                            depth = Math.max(depth, depths.getOrDefault(dependency, 0) + 1);
-                        }
-                    }
+                for (String dependency : incoming.getOrDefault(id, Map.of()).keySet()) {
+                    depth = Math.max(depth, depths.getOrDefault(dependency, 0) + 1);
                 }
                 depths.put(id, depth);
             }

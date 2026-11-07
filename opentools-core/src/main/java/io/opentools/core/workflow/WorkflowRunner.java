@@ -104,49 +104,107 @@ public final class WorkflowRunner {
      * @throws WorkflowException when the workflow is invalid
      */
     public static void validate(WorkflowSpec spec, ToolRegistry registry) {
+        List<WorkflowProblem> problems = problems(spec, registry);
+        if (!problems.isEmpty()) {
+            WorkflowProblem first = problems.getFirst();
+            throw new WorkflowException(first.code(), first.message(), first.suggestion());
+        }
+    }
+
+    /**
+     * Collects workflow validation problems without throwing.
+     *
+     * @param spec workflow definition
+     * @param registry tool registry
+     * @return problems in discovery order; empty when the workflow is valid
+     */
+    public static List<WorkflowProblem> problems(WorkflowSpec spec, ToolRegistry registry) {
+        List<WorkflowProblem> problems = new ArrayList<>();
         if (spec == null) {
-            throw new WorkflowException("WORKFLOW_MISSING", "Workflow definition is missing.",
-                    "Provide a workflow JSON object.");
+            problems.add(new WorkflowProblem("", "WORKFLOW_MISSING",
+                    "Workflow definition is missing.", "Provide a workflow JSON object."));
+            return problems;
         }
         if (spec.steps().size() > 100) {
-            throw new WorkflowException("WORKFLOW_TOO_LARGE", "A workflow may contain at most 100 steps.",
-                    "Split the workflow into smaller files.");
+            problems.add(new WorkflowProblem("", "WORKFLOW_TOO_LARGE",
+                    "A workflow may contain at most 100 steps.", "Split the workflow into smaller files."));
+            return problems;
         }
         Map<String, WorkflowStep> byId = new LinkedHashMap<>();
         for (WorkflowStep step : spec.steps()) {
+            String stepId = step.id() == null ? "" : step.id();
             if (step.id() == null || step.id().isBlank()) {
-                throw new WorkflowException("WORKFLOW_STEP_ID_MISSING",
-                        "Every workflow step needs a non-blank id.", "Add an id such as stats or plot.");
+                problems.add(new WorkflowProblem("", "WORKFLOW_STEP_ID_MISSING",
+                        "Every workflow step needs a non-blank id.", "Add an id such as stats or plot."));
+                continue;
             }
             if (!step.id().matches("[A-Za-z0-9_-]+")) {
-                throw new WorkflowException("WORKFLOW_STEP_ID_INVALID",
+                problems.add(new WorkflowProblem(stepId, "WORKFLOW_STEP_ID_INVALID",
                         "Step id contains unsupported characters: " + step.id(),
-                        "Use letters, digits, underscore, or hyphen.");
+                        "Use letters, digits, underscore, or hyphen."));
             }
             if (byId.putIfAbsent(step.id(), step) != null) {
-                throw new WorkflowException("WORKFLOW_STEP_ID_DUPLICATE",
-                        "Duplicate workflow step id: " + step.id(), "Use unique ids for every step.");
+                problems.add(new WorkflowProblem(stepId, "WORKFLOW_STEP_ID_DUPLICATE",
+                        "Duplicate workflow step id: " + step.id(), "Use unique ids for every step."));
             }
             if (step.toolId() == null || step.toolId().isBlank()) {
-                throw new WorkflowException("WORKFLOW_TOOL_ID_MISSING",
-                        "Step " + step.id() + " has no toolId.", "Add the tool id to run.");
+                problems.add(new WorkflowProblem(stepId, "WORKFLOW_TOOL_ID_MISSING",
+                        "Step " + step.id() + " has no toolId.", "Add the tool id to run."));
             }
         }
         for (WorkflowStep step : spec.steps()) {
-            if (registry.find(step.toolId()).isEmpty()) {
-                throw new WorkflowException("TOOL_NOT_FOUND",
-                        "Unknown tool: " + step.toolId(), "Call tools list to discover available tool IDs.");
+            if (step.id() == null || step.id().isBlank()) {
+                continue;
             }
-            for (String dependency : dependencies(step)) {
+            boolean toolKnown = step.toolId() != null
+                    && !step.toolId().isBlank()
+                    && registry.find(step.toolId()).isPresent();
+            if (!toolKnown) {
+                problems.add(new WorkflowProblem(step.id(), "TOOL_NOT_FOUND",
+                        "Unknown tool: " + step.toolId(),
+                        "Call tools list to discover available tool IDs."));
+            }
+            for (String dependency : safeDependencies(step.id(), step.parameters(), step.dependsOn(), problems)) {
                 if (!byId.containsKey(dependency)) {
-                    throw new WorkflowException("WORKFLOW_DEPENDENCY_MISSING",
+                    problems.add(new WorkflowProblem(step.id(), "WORKFLOW_DEPENDENCY_MISSING",
                             "Step " + step.id() + " depends on unknown step " + dependency + ".",
-                            "Check the dependsOn list and output references.");
+                            "Check the dependsOn list and output references."));
                 }
             }
-            validateReferences(step, byId, registry);
+            if (toolKnown) {
+                try {
+                    validateReferences(step, byId, registry);
+                } catch (WorkflowException ex) {
+                    problems.add(new WorkflowProblem(step.id(), ex.code(), ex.getMessage(), ex.suggestion()));
+                }
+            }
         }
-        topologicalOrder(spec, byId);
+        if (problems.isEmpty()) {
+            try {
+                topologicalOrder(spec, byId);
+            } catch (WorkflowException ex) {
+                if ("WORKFLOW_CYCLE".equals(ex.code())) {
+                    problems.add(new WorkflowProblem("", ex.code(), ex.getMessage(), ex.suggestion()));
+                }
+            }
+        }
+        return problems;
+    }
+
+    private static Set<String> safeDependencies(
+            String stepId,
+            Map<String, Object> parameters,
+            List<String> dependsOn,
+            List<WorkflowProblem> problems
+    ) {
+        try {
+            Set<String> dependencies = new LinkedHashSet<>(dependsOn);
+            collectReferenceSteps(parameters, dependencies);
+            return dependencies;
+        } catch (WorkflowException ex) {
+            problems.add(new WorkflowProblem(stepId, ex.code(), ex.getMessage(), ex.suggestion()));
+            return Set.of();
+        }
     }
 
     /**
