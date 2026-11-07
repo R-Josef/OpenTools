@@ -1,6 +1,8 @@
 package io.opentools.ui;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ToolDescriptor;
 import io.opentools.api.tool.ToolParameter;
@@ -23,6 +25,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
+import javax.swing.JViewport;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -95,6 +98,7 @@ final class WorkflowPanel extends JPanel {
     private final JLabel selectedStep = new JLabel(" ");
     private WorkflowSpec current;
     private String selectedId;
+    private Path currentWorkflowPath;
 
     WorkflowPanel(OpenToolsGui.UiSession session) {
         this.session = session;
@@ -183,7 +187,23 @@ final class WorkflowPanel extends JPanel {
         detailPanel.setPreferredSize(new Dimension(310, 100));
         detailPanel.add(new JScrollPane(stepDetails), BorderLayout.CENTER);
         detailPanel.add(detailFooter, BorderLayout.SOUTH);
-        JPanel canvasView = new JPanel(new BorderLayout(6, 0));
+        JPanel canvasTools = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        JButton zoomOut = new JButton("−");
+        JButton zoomReset = new JButton("100%");
+        JButton zoomIn = new JButton("+");
+        zoomOut.setToolTipText(session.language().text("workflows.zoom.out", "Zoom out"));
+        zoomReset.setToolTipText(session.language().text("workflows.zoom.reset", "Reset zoom"));
+        zoomIn.setToolTipText(session.language().text("workflows.zoom.in", "Zoom in"));
+        zoomOut.addActionListener(ignored -> canvas.zoomOut());
+        zoomReset.addActionListener(ignored -> canvas.resetZoom());
+        zoomIn.addActionListener(ignored -> canvas.zoomIn());
+        canvasTools.add(zoomOut);
+        canvasTools.add(zoomReset);
+        canvasTools.add(zoomIn);
+        canvasTools.add(new JLabel(session.language().text(
+                "workflows.zoom.hint", "Ctrl+wheel zooms; middle-drag pans")));
+        JPanel canvasView = new JPanel(new BorderLayout(6, 4));
+        canvasView.add(canvasTools, BorderLayout.NORTH);
         canvasView.add(canvasScroll, BorderLayout.CENTER);
         canvasView.add(detailPanel, BorderLayout.EAST);
         JTabbedPane views = new JTabbedPane();
@@ -214,9 +234,12 @@ final class WorkflowPanel extends JPanel {
         bottom.add(bottomTabs, BorderLayout.CENTER);
         add(bottom, BorderLayout.SOUTH);
 
+        canvas.setLayoutListener(this::saveLayoutIfPossible);
         create.addActionListener(ignored -> {
             editor.setText(TEMPLATE);
             current = null;
+            currentWorkflowPath = null;
+            canvas.clearPositions();
             status.setText(session.language().text("workflows.status.new", "New workflow template loaded."));
         });
         save.addActionListener(ignored -> saveWorkflow());
@@ -234,6 +257,7 @@ final class WorkflowPanel extends JPanel {
             deleteStep.setEnabled(id != null);
             showStepDetails(id);
         });
+        canvas.setConnectionListener(connection -> connectSteps(connection.sourceId(), connection.targetId()));
         refreshSaved();
         preview();
     }
@@ -249,7 +273,10 @@ final class WorkflowPanel extends JPanel {
         List<String> names = new ArrayList<>();
         if (Files.isDirectory(directory)) {
             try (Stream<Path> files = Files.list(directory)) {
-                files.filter(path -> path.getFileName().toString().endsWith(".json"))
+                files.filter(path -> {
+                            String file = path.getFileName().toString();
+                            return file.endsWith(".json") && !file.endsWith(".layout.json");
+                        })
                         .map(path -> path.getFileName().toString().replaceFirst("\\.json$", ""))
                         .sorted()
                         .forEach(names::add);
@@ -267,10 +294,10 @@ final class WorkflowPanel extends JPanel {
             return;
         }
         try {
-            editor.setText(Files.readString(
-                    session.project().root().resolve("workflows").resolve(name + ".json"),
-                    StandardCharsets.UTF_8));
+            currentWorkflowPath = session.project().root().resolve("workflows").resolve(name + ".json");
+            editor.setText(Files.readString(currentWorkflowPath, StandardCharsets.UTF_8));
             preview();
+            loadLayout(currentWorkflowPath);
         } catch (Exception ex) {
             status.setText(ex.getMessage());
         }
@@ -283,6 +310,8 @@ final class WorkflowPanel extends JPanel {
             Files.createDirectories(directory);
             Path target = directory.resolve(spec.name().replaceAll("[^A-Za-z0-9._-]+", "-") + ".json");
             Files.writeString(target, editor.getText(), StandardCharsets.UTF_8);
+            currentWorkflowPath = target;
+            saveLayout(target);
             refreshSaved();
             saved.setSelectedValue(target.getFileName().toString().replaceFirst("\\.json$", ""), true);
             status.setText(session.language().text("workflows.status.saved", "Saved: {0}", target.getFileName()));
@@ -297,12 +326,73 @@ final class WorkflowPanel extends JPanel {
             return;
         }
         try {
-            Files.deleteIfExists(session.project().root().resolve("workflows").resolve(name + ".json"));
+            Path workflow = session.project().root().resolve("workflows").resolve(name + ".json");
+            Files.deleteIfExists(workflow);
+            Files.deleteIfExists(layoutPath(workflow));
+            if (workflow.equals(currentWorkflowPath)) {
+                currentWorkflowPath = null;
+            }
             refreshSaved();
             status.setText(session.language().text("workflows.status.deleted", "Deleted: {0}", name));
         } catch (Exception ex) {
             status.setText(ex.getMessage());
         }
+    }
+
+    private static Path layoutPath(Path workflow) {
+        String name = workflow.getFileName().toString();
+        String base = name.endsWith(".json") ? name.substring(0, name.length() - 5) : name;
+        return workflow.resolveSibling(base + ".layout.json");
+    }
+
+    private void saveLayout(Path workflow) {
+        if (workflow == null) {
+            return;
+        }
+        try {
+            Map<String, Object> root = new LinkedHashMap<>();
+            root.put("zoom", canvas.zoom());
+            Map<String, Object> positions = new LinkedHashMap<>();
+            for (Map.Entry<String, Point> entry : canvas.positions().entrySet()) {
+                positions.put(entry.getKey(), Map.of(
+                        "x", entry.getValue().x,
+                        "y", entry.getValue().y));
+            }
+            root.put("positions", positions);
+            JSON.writerWithDefaultPrettyPrinter().writeValue(layoutPath(workflow).toFile(), root);
+        } catch (Exception ex) {
+            status.setText(ex.getMessage());
+        }
+    }
+
+    private void loadLayout(Path workflow) {
+        if (workflow == null) {
+            return;
+        }
+        Path layout = layoutPath(workflow);
+        if (!Files.isRegularFile(layout)) {
+            return;
+        }
+        try {
+            JsonNode root = JSON.readTree(layout.toFile());
+            Map<String, Point> positions = new LinkedHashMap<>();
+            root.path("positions").fields().forEachRemaining(entry -> {
+                JsonNode value = entry.getValue();
+                positions.put(entry.getKey(), new Point(
+                        value.path("x").asInt(30),
+                        value.path("y").asInt(30)));
+            });
+            canvas.setPositions(positions);
+            if (root.has("zoom")) {
+                canvas.setZoom(root.path("zoom").asDouble(1.0));
+            }
+        } catch (Exception ex) {
+            status.setText(ex.getMessage());
+        }
+    }
+
+    private void saveLayoutIfPossible() {
+        saveLayout(currentWorkflowPath);
     }
 
     private boolean validateWorkflow(boolean updateStatus) {
@@ -312,6 +402,7 @@ final class WorkflowPanel extends JPanel {
             current = spec;
             clearRunState();
             canvas.setSpec(spec);
+            updateCanvasPorts(spec);
             applyProblems(problems);
             if (!problems.isEmpty()) {
                 if (updateStatus) {
@@ -342,6 +433,7 @@ final class WorkflowPanel extends JPanel {
             topologicalOrder(spec);
             current = spec;
             canvas.setSpec(spec);
+            updateCanvasPorts(spec);
         } catch (Exception ex) {
             canvas.setError(ex.getMessage());
         }
@@ -441,11 +533,166 @@ final class WorkflowPanel extends JPanel {
         );
     }
 
+    private void updateCanvasPorts(WorkflowSpec spec) {
+        Map<String, List<OutputPort>> ports = new LinkedHashMap<>();
+        for (Step step : spec.steps()) {
+            session.registry().find(step.toolId())
+                    .ifPresent(tool -> ports.put(step.id(), tool.descriptor().outputs()));
+        }
+        canvas.setPorts(ports);
+    }
+
+    private void connectSteps(String sourceId, String targetId) {
+        if (current == null || sourceId.equals(targetId)) {
+            return;
+        }
+        Step source = findStep(sourceId);
+        Step target = findStep(targetId);
+        if (source == null || target == null) {
+            return;
+        }
+        ToolDescriptor sourceTool = session.registry().find(source.toolId()).map(tool -> tool.descriptor()).orElse(null);
+        ToolDescriptor targetTool = session.registry().find(target.toolId()).map(tool -> tool.descriptor()).orElse(null);
+        if (sourceTool == null || targetTool == null) {
+            return;
+        }
+        OutputPort port = choosePort(sourceTool.outputs());
+        if (port == null) {
+            return;
+        }
+        List<ToolParameter> parameters = targetTool.parameters().stream()
+                .filter(parameter -> canBind(parameter.type()))
+                .toList();
+        if (parameters.isEmpty()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    language("workflows.connect.no_parameters",
+                            "The target step has no file parameter that can accept an output."),
+                    language("workflows.connect.title", "Connect output"),
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        ToolParameter parameter = chooseParameter(parameters);
+        if (parameter == null) {
+            return;
+        }
+        Object existing = target.parameters().get(parameter.id());
+        if (isReference(existing)) {
+            int replace = JOptionPane.showConfirmDialog(
+                    this,
+                    language("workflows.connect.replace",
+                            "Replace the existing reference on {0}?", parameter.id()),
+                    language("workflows.connect.title", "Connect output"),
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE
+            );
+            if (replace != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+        Map<String, Object> reference = new LinkedHashMap<>();
+        reference.put("$output", source.id() + "." + port.id());
+        if (port.cardinality() == io.opentools.api.tool.Cardinality.MANY
+                && parameter.type() != ParameterType.FILES) {
+            reference.put("index", 0);
+        }
+        Map<String, Object> values = new LinkedHashMap<>(target.parameters());
+        values.put(parameter.id(), reference);
+        Step updated = new Step(target.id(), target.toolId(), values, target.dependsOn());
+        List<Step> steps = current.steps().stream()
+                .map(step -> step.id().equals(target.id()) ? updated : step)
+                .toList();
+        try {
+            applySpec(new WorkflowSpec(current.name(), current.continueOnError(), steps));
+            validateWorkflow(false);
+        } catch (Exception ex) {
+            status.setText(ex.getMessage());
+        }
+    }
+
+    private Step findStep(String id) {
+        return current == null ? null : current.steps().stream()
+                .filter(step -> step.id().equals(id))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private OutputPort choosePort(List<OutputPort> ports) {
+        if (ports.isEmpty()) {
+            return null;
+        }
+        if (ports.size() == 1) {
+            return ports.get(0);
+        }
+        String[] labels = ports.stream()
+                .map(port -> port.title() + " · " + port.id() + " · " + port.cardinality())
+                .toArray(String[]::new);
+        String selected = (String) JOptionPane.showInputDialog(
+                this,
+                language("workflows.connect.port", "Choose output port for the connection:"),
+                language("workflows.connect.title", "Connect output"),
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                labels,
+                labels[0]
+        );
+        if (selected == null) {
+            return null;
+        }
+        for (int index = 0; index < labels.length; index++) {
+            if (labels[index].equals(selected)) {
+                return ports.get(index);
+            }
+        }
+        return null;
+    }
+
+    private ToolParameter chooseParameter(List<ToolParameter> parameters) {
+        if (parameters.size() == 1) {
+            return parameters.get(0);
+        }
+        String[] labels = parameters.stream()
+                .map(parameter -> parameter.id() + " · " + parameter.title())
+                .toArray(String[]::new);
+        String selected = (String) JOptionPane.showInputDialog(
+                this,
+                language("workflows.connect.parameter", "Choose the target parameter:"),
+                language("workflows.connect.title", "Connect output"),
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                labels,
+                labels[0]
+        );
+        if (selected == null) {
+            return null;
+        }
+        for (int index = 0; index < labels.length; index++) {
+            if (labels[index].equals(selected)) {
+                return parameters.get(index);
+            }
+        }
+        return null;
+    }
+
+    private static boolean canBind(ParameterType type) {
+        return switch (type) {
+            case FILE, FILES, STRING, TEXT -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isReference(Object value) {
+        return value instanceof Map<?, ?> map
+                && (map.containsKey("$output") || map.containsKey("$metric") || map.containsKey("$runId"));
+    }
+
     private void applySpec(WorkflowSpec spec) throws Exception {
         topologicalOrder(spec);
         current = spec;
         editor.setText(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(spec));
         canvas.setSpec(spec);
+        updateCanvasPorts(spec);
         selectedId = spec.steps().stream().anyMatch(step -> step.id().equals(selectedId))
                 ? selectedId : null;
         canvas.select(selectedId);
@@ -884,6 +1131,9 @@ final class WorkflowPanel extends JPanel {
     }
 
     static final class WorkflowCanvas extends JPanel {
+        record Connection(String sourceId, String targetId) {
+        }
+
         private WorkflowSpec spec;
         private String error;
         private Map<String, String> statuses = Map.of();
@@ -893,39 +1143,205 @@ final class WorkflowPanel extends JPanel {
         private final Map<String, Point> positions = new LinkedHashMap<>();
         private String selectedId;
         private Consumer<String> selectionListener = ignored -> { };
+        private Runnable layoutListener = () -> { };
         private String dragging;
         private Point dragOffset;
+        private String connectingFrom;
+        private Point connectPoint;
+        private Map<String, List<OutputPort>> ports = Map.of();
+        private Consumer<Connection> connectionListener = connection -> { };
+        private double zoom = 1.0;
+        private boolean panning;
+        private Point panStart;
+        private Point viewStart;
 
         WorkflowCanvas() {
             addMouseListener(new MouseAdapter() {
                 @Override public void mousePressed(MouseEvent event) {
-                    String id = nodeAt(event.getPoint());
+                    if (SwingUtilities.isMiddleMouseButton(event)) {
+                        JViewport viewport = viewport();
+                        if (viewport != null) {
+                            panning = true;
+                            panStart = event.getPoint();
+                            viewStart = viewport.getViewPosition();
+                        }
+                        return;
+                    }
+                    Point model = modelPoint(event.getPoint());
+                    String handle = handleAt(model);
+                    if (handle != null) {
+                        connectingFrom = handle;
+                        connectPoint = model;
+                        select(handle);
+                        dragging = null;
+                        repaint();
+                        return;
+                    }
+                    String id = nodeAt(model);
                     select(id);
                     dragging = id;
                     if (id != null) {
                         Point point = positions.get(id);
-                        dragOffset = new Point(event.getX() - point.x, event.getY() - point.y);
+                        dragOffset = new Point(model.x - point.x, model.y - point.y);
                     }
                 }
 
                 @Override public void mouseReleased(MouseEvent event) {
-                    dragging = null;
-                    dragOffset = null;
+                    if (panning) {
+                        panning = false;
+                        panStart = null;
+                        viewStart = null;
+                        return;
+                    }
+                    if (connectingFrom != null) {
+                        Point model = modelPoint(event.getPoint());
+                        String target = nodeAt(model);
+                        String source = connectingFrom;
+                        connectingFrom = null;
+                        connectPoint = null;
+                        repaint();
+                        if (target != null && !target.equals(source)) {
+                            connectionListener.accept(new Connection(source, target));
+                        }
+                        return;
+                    }
+                    if (dragging != null) {
+                        dragging = null;
+                        dragOffset = null;
+                        layoutListener.run();
+                    }
                 }
             });
             addMouseMotionListener(new MouseAdapter() {
                 @Override public void mouseDragged(MouseEvent event) {
+                    if (panning && panStart != null && viewStart != null) {
+                        JViewport viewport = viewport();
+                        if (viewport == null) return;
+                        int dx = event.getX() - panStart.x;
+                        int dy = event.getY() - panStart.y;
+                        viewport.setViewPosition(new Point(
+                                Math.max(0, viewStart.x - dx),
+                                Math.max(0, viewStart.y - dy)));
+                        return;
+                    }
+                    if (connectingFrom != null) {
+                        connectPoint = modelPoint(event.getPoint());
+                        repaint();
+                        return;
+                    }
                     if (dragging == null || dragOffset == null) return;
+                    Point model = modelPoint(event.getPoint());
                     positions.put(dragging, new Point(
-                            Math.max(0, event.getX() - dragOffset.x),
-                            Math.max(0, event.getY() - dragOffset.y)));
+                            Math.max(0, model.x - dragOffset.x),
+                            Math.max(0, model.y - dragOffset.y)));
+                    revalidate();
                     repaint();
+                }
+            });
+            addMouseWheelListener(event -> {
+                if (event.isControlDown()) {
+                    if (event.getWheelRotation() < 0) {
+                        zoomIn();
+                    } else {
+                        zoomOut();
+                    }
+                    event.consume();
                 }
             });
         }
 
+        private JViewport viewport() {
+            return getParent() instanceof JViewport viewport ? viewport : null;
+        }
+
+        private Point modelPoint(Point point) {
+            return new Point(
+                    (int) Math.round(point.x / zoom),
+                    (int) Math.round(point.y / zoom));
+        }
+
         void setSelectionListener(Consumer<String> listener) {
             selectionListener = listener == null ? ignored -> { } : listener;
+        }
+
+        void setLayoutListener(Runnable listener) {
+            layoutListener = listener == null ? () -> { } : listener;
+        }
+
+        void setPorts(Map<String, List<OutputPort>> ports) {
+            this.ports = ports == null ? Map.of() : Map.copyOf(ports);
+            repaint();
+        }
+
+        void setConnectionListener(Consumer<Connection> listener) {
+            connectionListener = listener == null ? connection -> { } : listener;
+        }
+
+        private String handleAt(Point model) {
+            if (spec == null) {
+                return null;
+            }
+            for (Step step : spec.steps()) {
+                if (ports.getOrDefault(step.id(), List.of()).isEmpty()) {
+                    continue;
+                }
+                Point point = positions.get(step.id());
+                if (point == null) {
+                    continue;
+                }
+                double dx = model.x - (point.x + 160);
+                double dy = model.y - (point.y + 28);
+                if (Math.hypot(dx, dy) <= 10) {
+                    return step.id();
+                }
+            }
+            return null;
+        }
+
+        Map<String, Point> positions() {
+            return new LinkedHashMap<>(positions);
+        }
+
+        void setPositions(Map<String, Point> values) {
+            if (values == null) {
+                return;
+            }
+            positions.putAll(values);
+            layoutNodes();
+            revalidate();
+            repaint();
+        }
+
+        void clearPositions() {
+            positions.clear();
+            if (spec != null) {
+                layoutNodes();
+            }
+            revalidate();
+            repaint();
+        }
+
+        double zoom() {
+            return zoom;
+        }
+
+        void setZoom(double value) {
+            zoom = Math.max(0.4, Math.min(2.5, value));
+            revalidate();
+            repaint();
+            layoutListener.run();
+        }
+
+        void zoomIn() {
+            setZoom(zoom * 1.15);
+        }
+
+        void zoomOut() {
+            setZoom(zoom / 1.15);
+        }
+
+        void resetZoom() {
+            setZoom(1.0);
         }
 
         void select(String id) {
@@ -1064,8 +1480,8 @@ final class WorkflowPanel extends JPanel {
             int width = 600;
             int height = 260;
             for (Point point : positions.values()) {
-                width = Math.max(width, point.x + 200);
-                height = Math.max(height, point.y + 100);
+                width = Math.max(width, (int) Math.ceil((point.x + 200) * zoom));
+                height = Math.max(height, (int) Math.ceil((point.y + 100) * zoom));
             }
             return new Dimension(width, height);
         }
@@ -1084,6 +1500,7 @@ final class WorkflowPanel extends JPanel {
                     return;
                 }
                 if (spec == null) return;
+                g.scale(zoom, zoom);
                 Map<String, java.awt.Point> points = positions;
                 for (Step step : spec.steps()) {
                     java.awt.Point target = points.get(step.id());
@@ -1116,6 +1533,20 @@ final class WorkflowPanel extends JPanel {
                                     (source.x + 160 + target.x) / 2,
                                     (source.y + target.y) / 2 - 10);
                         }
+                    }
+                }
+                if (connectingFrom != null && connectPoint != null) {
+                    java.awt.Point source = points.get(connectingFrom);
+                    if (source != null) {
+                        g.setColor(new java.awt.Color(45, 110, 180));
+                        g.setStroke(new java.awt.BasicStroke(
+                                2.0f,
+                                java.awt.BasicStroke.CAP_BUTT,
+                                java.awt.BasicStroke.JOIN_ROUND,
+                                0,
+                                new float[]{6f, 4f},
+                                0));
+                        g.drawLine(source.x + 160, source.y + 28, connectPoint.x, connectPoint.y);
                     }
                 }
                 g.setStroke(new java.awt.BasicStroke(1.4f));
@@ -1159,6 +1590,13 @@ final class WorkflowPanel extends JPanel {
                         g.setFont(getFont().deriveFont(Font.PLAIN, 10f));
                         g.setColor(new java.awt.Color(96, 102, 108));
                         g.drawString(extra, point.x + 12, point.y + 52);
+                    }
+                    if (!ports.getOrDefault(step.id(), List.of()).isEmpty()) {
+                        g.setColor(new java.awt.Color(45, 110, 180));
+                        g.fillOval(point.x + 152, point.y + 21, 14, 14);
+                        g.setColor(java.awt.Color.WHITE);
+                        g.setFont(getFont().deriveFont(Font.BOLD, 9f));
+                        g.drawString(">", point.x + 156, point.y + 32);
                     }
                 }
             } finally {

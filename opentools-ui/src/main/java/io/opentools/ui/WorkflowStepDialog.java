@@ -483,7 +483,7 @@ final class WorkflowStepDialog {
 
     private static boolean canBind(ParameterType type) {
         return switch (type) {
-            case FILE, FILES, OUTPUT_FILE, DIRECTORY, STRING, TEXT -> true;
+            case FILE, FILES, STRING, TEXT -> true;
             default -> false;
         };
     }

@@ -23,6 +23,9 @@
   without hand-writing a reference.
 - Selecting a workflow node shows its status, run id, elapsed time, outputs, and
   error; failed steps can be retried from the same panel.
+- The workflow canvas supports drag-to-connect output ports, Ctrl+wheel zoom,
+  middle-drag panning, and persists node positions in a `.layout.json` sidecar
+  beside the saved workflow.
 
 ### Changed
 
