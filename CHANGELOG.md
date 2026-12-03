@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.8-SNAPSHOT
+## 0.13.9-SNAPSHOT
 
 ### Added
 
@@ -10,6 +10,19 @@
 - The input file chooser defaults to **All files** and offers a filter derived
   from each tool's declared input formats instead of always preferring sequence
   files.
+
+### Fixed
+
+- Category axis labels are no longer truncated to a fixed length or squeezed
+  under the bar width. Labels are shown in full, rotate only when they do not
+  fit, wrap when necessary, and the plot reserves enough bottom space for them.
+- The Results panel **Open run directory** action now opens folders instead of
+  reporting that the path does not exist.
+
+## 0.13.8-SNAPSHOT
+
+### Added
+
 - New `plot.bar-summary` tool renders replicated group values as mean bars
   with configurable error bars, individual observations, and pairwise
   significance brackets. It computes group means, SD/SEM/95% confidence
@@ -25,14 +38,6 @@
 - The replicated-value plots accept `onlySignificant`, which draws brackets only
   for comparisons below the significance level while the exported summary and
   comparison tables still contain every tested pair.
-
-### Fixed
-
-- Category axis labels are no longer truncated to a fixed length or squeezed
-  under the bar width. Labels are shown in full, rotate only when they do not
-  fit, wrap when necessary, and the plot reserves enough bottom space for them.
-- The Results panel **Open run directory** action now opens folders instead of
-  reporting that the path does not exist.
 
 ## 0.13.7-SNAPSHOT
 

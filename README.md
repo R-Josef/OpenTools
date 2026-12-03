@@ -68,17 +68,17 @@ packages contain no agent or model code.
 
 ## Download
 
-The latest snapshot `0.13.8-SNAPSHOT` ships four portable packages and one
+The latest snapshot `0.13.9-SNAPSHOT` ships four portable packages and one
 shared corresponding-source package. Every archive has a matching
 `.sha256.json` checksum file in the same release.
 
 | Download | Archive | Checksum |
 | --- | --- | --- |
-| Windows x64 | [opentools-0.13.8-SNAPSHOT-windows-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-windows-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-windows-x64.zip.sha256.json) |
-| Linux x64 | [opentools-0.13.8-SNAPSHOT-linux-x64.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-linux-x64.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-linux-x64.tar.gz.sha256.json) |
-| macOS x64 (Intel) | [opentools-0.13.8-SNAPSHOT-macos-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-macos-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-macos-x64.zip.sha256.json) |
-| macOS arm64 (Apple Silicon) | [opentools-0.13.8-SNAPSHOT-macos-arm64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-macos-arm64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-macos-arm64.zip.sha256.json) |
-| Corresponding sources | [opentools-0.13.8-SNAPSHOT-corresponding-sources.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-corresponding-sources.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.8-SNAPSHOT/opentools-0.13.8-SNAPSHOT-corresponding-sources.tar.gz.sha256.json) |
+| Windows x64 | [opentools-0.13.9-SNAPSHOT-windows-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-windows-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-windows-x64.zip.sha256.json) |
+| Linux x64 | [opentools-0.13.9-SNAPSHOT-linux-x64.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-linux-x64.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-linux-x64.tar.gz.sha256.json) |
+| macOS x64 (Intel) | [opentools-0.13.9-SNAPSHOT-macos-x64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-macos-x64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-macos-x64.zip.sha256.json) |
+| macOS arm64 (Apple Silicon) | [opentools-0.13.9-SNAPSHOT-macos-arm64.zip](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-macos-arm64.zip) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-macos-arm64.zip.sha256.json) |
+| Corresponding sources | [opentools-0.13.9-SNAPSHOT-corresponding-sources.tar.gz](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-corresponding-sources.tar.gz) | [sha256](https://github.com/R-Josef/OpenTools/releases/download/0.13.9-SNAPSHOT/opentools-0.13.9-SNAPSHOT-corresponding-sources.tar.gz.sha256.json) |
 
 [Browse all releases](https://github.com/R-Josef/OpenTools/releases) |
 [Latest release](https://github.com/R-Josef/OpenTools/releases/latest)

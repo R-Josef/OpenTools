@@ -405,7 +405,7 @@ my-plugin/
     <dependency>
       <groupId>io.opentools</groupId>
       <artifactId>opentools-plugin-api</artifactId>
-      <version>0.13.8-SNAPSHOT</version>
+      <version>0.13.9-SNAPSHOT</version>
       <scope>provided</scope>
     </dependency>
   </dependencies>
