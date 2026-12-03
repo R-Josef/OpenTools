@@ -12,6 +12,7 @@ import io.opentools.api.tool.ToolParameter;
 import io.opentools.api.tool.ToolRequest;
 import io.opentools.api.tool.ToolResult;
 import io.opentools.api.tool.ValidationResult;
+import io.opentools.core.stats.Statistics;
 import io.opentools.formats.FormatToolSupport;
 
 import java.nio.charset.StandardCharsets;
@@ -123,7 +124,8 @@ public final class ExpressionDifferentialTool extends AbstractOpenTool {
                     double[] values = values(matrix, row, anovaSamples.get(index), log2);
                     groupsData.add(values);
                     if (index > 0) means.append(';');
-                    means.append(groupNames.get(index)).append('=').append(format(mean(values)));
+                    means.append(groupNames.get(index)).append('=')
+                            .append(format(Statistics.mean(values)));
                 }
                 groupMeans.put(matrix.rowNames().get(row), means.toString());
                 results.add(anova(matrix.rowNames().get(row), groupsData));
@@ -213,211 +215,47 @@ public final class ExpressionDifferentialTool extends AbstractOpenTool {
     private static GeneResult anova(String gene, List<double[]> groups) {
         int total = groups.stream().mapToInt(values -> values.length).sum();
         double grandMean = 0;
-        for (double[] values : groups) grandMean += sum(values);
-        grandMean /= total;
-        double between = 0;
-        double within = 0;
         double minimum = Double.POSITIVE_INFINITY;
         double maximum = Double.NEGATIVE_INFINITY;
         for (double[] values : groups) {
-            double mean = mean(values);
-            between += values.length * (mean - grandMean) * (mean - grandMean);
-            within += variance(values, mean) * (values.length - 1);
+            double mean = Statistics.mean(values);
+            grandMean += mean * values.length;
             minimum = Math.min(minimum, mean);
             maximum = Math.max(maximum, mean);
         }
-        int dfBetween = groups.size() - 1;
-        int dfWithin = total - groups.size();
-        double statistic = within == 0 ? 0 : (between / dfBetween) / (within / dfWithin);
-        double p = within == 0 ? 1 : regularizedIncompleteBeta(
-                dfWithin / 2.0, dfBetween / 2.0, dfWithin / (dfWithin + dfBetween * statistic));
-        return new GeneResult(gene, total, 0, grandMean, 0, maximum - minimum, statistic, p, p);
-    }
-
-    private static double sum(double[] values) {
-        double sum = 0;
-        for (double value : values) sum += value;
-        return sum;
+        grandMean /= total;
+        Statistics.AnovaResult result = Statistics.oneWayAnova(groups);
+        return new GeneResult(gene, total, 0, grandMean, 0, maximum - minimum,
+                result.statistic(), result.pValue(), result.pValue());
     }
 
     private static GeneResult welchT(String gene, double[] a, double[] b) {
-        double meanA = mean(a);
-        double meanB = mean(b);
-        double varA = variance(a, meanA);
-        double varB = variance(b, meanB);
-        double denominator = Math.sqrt(varA / a.length + varB / b.length);
-        double statistic = denominator == 0 ? 0 : (meanA - meanB) / denominator;
-        double dfNumerator = Math.pow(varA / a.length + varB / b.length, 2);
-        double dfDenominator = Math.pow(varA / a.length, 2) / (a.length - 1)
-                + Math.pow(varB / b.length, 2) / (b.length - 1);
-        double df = dfDenominator == 0 ? a.length + b.length - 2 : dfNumerator / dfDenominator;
-        double p = denominator == 0 ? 1 : studentTTwoSidedP(statistic, df);
-        return new GeneResult(gene, a.length, b.length, meanA, meanB, meanA - meanB, statistic, p, p);
+        double meanA = Statistics.mean(a);
+        double meanB = Statistics.mean(b);
+        Statistics.TwoSampleTest test = Statistics.welchTTest(a, b);
+        return new GeneResult(gene, a.length, b.length, meanA, meanB, meanA - meanB,
+                test.statistic(), test.pValue(), test.pValue());
     }
 
     private static GeneResult mannWhitney(String gene, double[] a, double[] b) {
-        int n = a.length + b.length;
-        double[] combined = new double[n];
-        System.arraycopy(a, 0, combined, 0, a.length);
-        System.arraycopy(b, 0, combined, a.length, b.length);
-        int[] ranks = ranks(combined);
-        double rankSumA = 0;
-        for (int index = 0; index < a.length; index++) {
-            rankSumA += ranks[index];
-        }
-        double u = rankSumA - a.length * (a.length + 1) / 2.0;
-        double mean = a.length * b.length / 2.0;
-        double tieCorrection = tieCorrection(combined);
-        double variance = a.length * b.length / 12.0 * ((n + 1) - tieCorrection / (n * (n - 1.0)));
-        double z = variance <= 0 ? 0 : (u - mean) / Math.sqrt(variance);
-        double p = variance <= 0 ? 1 : erfc(Math.abs(z) / Math.sqrt(2));
-        return new GeneResult(gene, a.length, b.length, mean(a), mean(b), mean(a) - mean(b), u, p, p);
-    }
-
-    private static int[] ranks(double[] values) {
-        Integer[] order = new Integer[values.length];
-        for (int index = 0; index < values.length; index++) {
-            order[index] = index;
-        }
-        java.util.Arrays.sort(order, (left, right) -> Double.compare(values[left], values[right]));
-        int[] ranks = new int[values.length];
-        int index = 0;
-        while (index < order.length) {
-            int end = index + 1;
-            while (end < order.length && Double.compare(values[order[end]], values[order[index]]) == 0) {
-                end++;
-            }
-            double rank = (index + 1 + end) / 2.0;
-            for (int cursor = index; cursor < end; cursor++) {
-                ranks[order[cursor]] = (int) Math.round(rank);
-            }
-            index = end;
-        }
-        return ranks;
-    }
-
-    private static double tieCorrection(double[] values) {
-        Map<Double, Integer> counts = new LinkedHashMap<>();
-        for (double value : values) {
-            counts.merge(value, 1, Integer::sum);
-        }
-        double correction = 0;
-        for (int count : counts.values()) {
-            correction += (double) count * count * count - count;
-        }
-        return correction;
+        Statistics.RankTest test = Statistics.mannWhitneyUTest(a, b);
+        return new GeneResult(gene, a.length, b.length, Statistics.mean(a), Statistics.mean(b),
+                Statistics.mean(a) - Statistics.mean(b), test.statistic(), test.pValue(), test.pValue());
     }
 
     private static void applyBenjaminiHochberg(List<GeneResult> results) {
-        List<GeneResult> ordered = new ArrayList<>(results);
-        ordered.sort(java.util.Comparator.comparingDouble(GeneResult::pValue));
-        double previous = 1;
-        for (int index = ordered.size() - 1; index >= 0; index--) {
-            GeneResult result = ordered.get(index);
-            previous = Math.min(previous, result.pValue() * ordered.size() / (index + 1.0));
-            results.set(results.indexOf(result), new GeneResult(
+        double[] pValues = new double[results.size()];
+        for (int index = 0; index < results.size(); index++) {
+            pValues[index] = results.get(index).pValue();
+        }
+        double[] adjusted = Statistics.benjaminiHochberg(pValues);
+        for (int index = 0; index < results.size(); index++) {
+            GeneResult result = results.get(index);
+            results.set(index, new GeneResult(
                     result.gene(), result.nA(), result.nB(), result.meanA(), result.meanB(),
-                    result.log2FoldChange(), result.statistic(), result.pValue(),
-                    Math.min(1, previous)
+                    result.log2FoldChange(), result.statistic(), result.pValue(), adjusted[index]
             ));
         }
-    }
-
-    private static double mean(double[] values) {
-        double sum = 0;
-        for (double value : values) {
-            sum += value;
-        }
-        return sum / values.length;
-    }
-
-    private static double variance(double[] values, double mean) {
-        if (values.length < 2) {
-            return 0;
-        }
-        double sum = 0;
-        for (double value : values) {
-            sum += (value - mean) * (value - mean);
-        }
-        return sum / (values.length - 1.0);
-    }
-
-    private static double studentTTwoSidedP(double t, double df) {
-        if (Double.isNaN(t) || df <= 0) {
-            return 1;
-        }
-        return regularizedIncompleteBeta(df / 2.0, 0.5, df / (df + t * t));
-    }
-
-    private static double regularizedIncompleteBeta(double a, double b, double x) {
-        if (x <= 0) return 0;
-        if (x >= 1) return 1;
-        double bt = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b)
-                + a * Math.log(x) + b * Math.log1p(-x));
-        if (x < (a + 1) / (a + b + 2)) {
-            return bt * betaContinuedFraction(a, b, x) / a;
-        }
-        return 1 - bt * betaContinuedFraction(b, a, 1 - x) / b;
-    }
-
-    private static double betaContinuedFraction(double a, double b, double x) {
-        final int maxIterations = 200;
-        final double epsilon = 3e-12;
-        final double tiny = 1e-300;
-        double qab = a + b;
-        double qap = a + 1;
-        double qam = a - 1;
-        double c = 1;
-        double d = 1 - qab * x / qap;
-        if (Math.abs(d) < tiny) d = tiny;
-        d = 1 / d;
-        double h = d;
-        for (int m = 1; m <= maxIterations; m++) {
-            int m2 = 2 * m;
-            double aa = m * (b - m) * x / ((qam + m2) * (a + m2));
-            d = 1 + aa * d;
-            if (Math.abs(d) < tiny) d = tiny;
-            c = 1 + aa / c;
-            if (Math.abs(c) < tiny) c = tiny;
-            d = 1 / d;
-            h *= d * c;
-            aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-            d = 1 + aa * d;
-            if (Math.abs(d) < tiny) d = tiny;
-            c = 1 + aa / c;
-            if (Math.abs(c) < tiny) c = tiny;
-            d = 1 / d;
-            double delta = d * c;
-            h *= delta;
-            if (Math.abs(delta - 1) < epsilon) break;
-        }
-        return h;
-    }
-
-    private static double logGamma(double x) {
-        double[] coefficients = {
-                76.18009172947146, -86.50532032941677, 24.01409824083091,
-                -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5
-        };
-        double y = x;
-        double tmp = x + 5.5;
-        tmp -= (x + 0.5) * Math.log(tmp);
-        double ser = 1.000000000190015;
-        for (double coefficient : coefficients) {
-            y += 1;
-            ser += coefficient / y;
-        }
-        return -tmp + Math.log(2.5066282746310005 * ser / x);
-    }
-
-    private static double erfc(double x) {
-        double z = Math.abs(x);
-        double t = 1 / (1 + 0.5 * z);
-        double result = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368
-                + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806
-                + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587
-                + t * (-0.82215223 + t * 0.17087277)))))))));
-        return x >= 0 ? result : 2 - result;
     }
 
     private static Map<String, String> readGroups(Path path) throws Exception {

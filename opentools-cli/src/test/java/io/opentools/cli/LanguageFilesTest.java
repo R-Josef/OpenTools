@@ -63,6 +63,7 @@ final class LanguageFilesTest {
                 "result.plot.box.summary",
                 "result.plot.violin.summary",
                 "result.plot.bar.summary",
+                "result.plot.bar_summary.summary",
                 "result.plot.enrichment_bar.summary",
                 "result.plot.enrichment_bubble.summary",
                 "result.tree.render.summary",

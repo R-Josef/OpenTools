@@ -25,19 +25,23 @@ public final class GenericPlotRenderer {
         int height = spec.export().height();
         double fontSize = spec.style().baseFontSize();
         PlotSceneBuilder scene = new PlotSceneBuilder(width, height, spec.style().backgroundColor());
-        drawTitle(scene, spec, fontSize);
-        if ("CIRCOS".equals(data.chart())) {
+        String chart = data.chart();
+        boolean summary = "BAR_SUMMARY".equals(chart);
+        boolean distribution = "BOX".equals(chart) || "VIOLIN".equals(chart);
+        boolean prism = summary || distribution;
+        drawTitle(scene, spec, fontSize, width, prism);
+        if ("CIRCOS".equals(chart)) {
             drawCircos(scene, spec, data, width, height, fontSize);
             return scene.build();
         }
-        if ("SYNTENY".equals(data.chart())) {
+        if ("SYNTENY".equals(chart)) {
             drawSynteny(scene, spec, data, width, height, fontSize);
             return scene.build();
         }
-        double left = 82;
-        double right = 32;
-        double top = spec.title().isBlank() ? 38 : 88;
-        double bottom = 82;
+        double left = prism ? 78 : 82;
+        double right = prism ? 30 : 32;
+        double top = spec.title().isBlank() ? (prism ? 42 : 38) : (prism ? 86 : 88);
+        double bottom = prism ? 96 : 82;
         double plotWidth = width - left - right;
         double plotHeight = height - top - bottom;
 
@@ -48,16 +52,23 @@ public final class GenericPlotRenderer {
         if (bounds.maxX <= bounds.minX) {
             bounds = new Bounds(bounds.minX, bounds.minX + 1, bounds.minY, bounds.maxY);
         }
-        scene.line(left, top, left, top + plotHeight, spec.style().foregroundColor(), 1.2);
-        scene.line(left, top + plotHeight, left + plotWidth, top + plotHeight, spec.style().foregroundColor(), 1.2);
-        for (int tick = 0; tick <= 5; tick++) {
-            double y = top + plotHeight - tick * plotHeight / 5.0;
-            double value = bounds.minY + tick * (bounds.maxY - bounds.minY) / 5.0;
-            scene.line(left, y, left + plotWidth, y, "#E8ECEF", 0.7);
-            scene.text(left - 8, y + 4, String.format(Locale.ROOT, "%.4g", value),
-                    spec.style().mutedColor(), fontSize - 2, false, SceneText.TextAnchor.RIGHT, 0, "");
+        if (prism) {
+            bounds = summaryAxis(data, bounds, plotHeight);
         }
-        String chart = data.chart();
+        String axisColor = spec.style().foregroundColor();
+        scene.line(left, top, left, top + plotHeight, axisColor, prism ? 1.5 : 1.2);
+        scene.line(left, top + plotHeight, left + plotWidth, top + plotHeight, axisColor, prism ? 1.5 : 1.2);
+        if (prism) {
+            drawSummaryYAxis(scene, spec, bounds, left, top, plotHeight, fontSize);
+        } else {
+            for (int tick = 0; tick <= 5; tick++) {
+                double y = top + plotHeight - tick * plotHeight / 5.0;
+                double value = bounds.minY + tick * (bounds.maxY - bounds.minY) / 5.0;
+                scene.line(left, y, left + plotWidth, y, "#E8ECEF", 0.7);
+                scene.text(left - 8, y + 4, String.format(Locale.ROOT, "%.4g", value),
+                        spec.style().mutedColor(), fontSize - 2, false, SceneText.TextAnchor.RIGHT, 0, "");
+            }
+        }
         switch (chart) {
             case "LINE" -> drawLines(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
             case "BUBBLE" -> drawBubbles(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
@@ -65,13 +76,21 @@ public final class GenericPlotRenderer {
             case "STACKED_BAR" -> drawStackedBars(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
             case "BOX" -> drawBoxes(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
             case "VIOLIN" -> drawViolins(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
+            case "BAR_SUMMARY" -> drawSummaryBars(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
             case "SEGMENTS" -> drawSegments(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
             default -> drawScatter(scene, spec, data, left, top, plotWidth, plotHeight, bounds);
         }
+        if (distribution && !data.comparisons().isEmpty()) {
+            int bracketCategories = Math.max(1, data.categories().size());
+            drawComparisonBrackets(scene, spec, data, left, top, plotHeight, bounds,
+                    bracketCategories, plotWidth / bracketCategories);
+        }
         drawXAxisTicks(scene, spec, data, left, top, plotWidth, plotHeight, fontSize, bounds);
-        drawCategoryLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize);
-        drawAxisLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize);
-        drawLegend(scene, spec, data, left, top, plotWidth, fontSize);
+        boolean rotatedLabels = drawCategoryLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize);
+        drawAxisLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize, rotatedLabels, prism);
+        if (!prism) {
+            drawLegend(scene, spec, data, left, top, plotWidth, fontSize);
+        }
         return scene.build();
     }
 
@@ -449,19 +468,21 @@ public final class GenericPlotRenderer {
             double min = values.getFirst();
             double max = values.getLast();
             double centerX = left + (seriesIndex + 0.5) * slot;
-            double boxWidth = Math.min(58, slot * 0.55);
+            double boxWidth = Math.min(110, slot * 0.55);
             double y1 = mapY(q1, top, height, bounds);
             double y3 = mapY(q3, top, height, bounds);
             scene.rect(centerX - boxWidth / 2, y3, boxWidth, Math.max(1, y1 - y3),
-                    color(spec, seriesIndex), spec.style().foregroundColor(), 1, 0.75,
+                    color(spec, seriesIndex), spec.style().foregroundColor(), 1.3, 0.75,
                     data.series().get(seriesIndex).name() + " n=" + values.size());
             double medianY = mapY(median, top, height, bounds);
             scene.line(centerX - boxWidth / 2, medianY, centerX + boxWidth / 2, medianY,
                     spec.style().foregroundColor(), 2.4);
             scene.line(centerX, mapY(min, top, height, bounds), centerX, y1,
-                    spec.style().mutedColor(), 1);
+                    spec.style().mutedColor(), 1.2);
             scene.line(centerX, y3, centerX, mapY(max, top, height, bounds),
-                    spec.style().mutedColor(), 1);
+                    spec.style().mutedColor(), 1.2);
+            drawRawPoints(scene, spec, data, top, height, bounds,
+                    seriesIndex, centerX, boxWidth * 0.30);
         }
     }
 
@@ -476,7 +497,7 @@ public final class GenericPlotRenderer {
                 continue;
             }
             double centerX = left + (seriesIndex + 0.5) * slot;
-            double halfWidth = Math.min(34, slot * 0.28);
+            double halfWidth = Math.min(56, slot * 0.30);
             double min = values.stream().mapToDouble(Double::doubleValue).min().orElse(bounds.minY);
             double max = values.stream().mapToDouble(Double::doubleValue).max().orElse(bounds.maxY);
             List<ScenePoint> points = new ArrayList<>();
@@ -491,23 +512,279 @@ public final class GenericPlotRenderer {
                 double density = density(values, value, Math.max(1e-9, (max - min) / 12));
                 points.add(new ScenePoint(centerX - halfWidth * density, mapY(value, top, height, bounds)));
             }
-            scene.polygon(points, color(spec, seriesIndex), spec.style().foregroundColor(), 0.8,
+            scene.polygon(points, color(spec, seriesIndex), spec.style().foregroundColor(), 1.1,
                     data.series().get(seriesIndex).name() + " n=" + values.size());
+            drawRawPoints(scene, spec, data, top, height, bounds,
+                    seriesIndex, centerX, halfWidth * 0.55);
         }
     }
 
-    private static void drawCategoryLabels(
+    private static void drawRawPoints(
             PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
-            double left, double top, double width, double height, double fontSize
+            double top, double height, Bounds bounds,
+            int category, double centerX, double maxOffset
     ) {
-        if (!List.of("BAR", "BOX", "VIOLIN", "STACKED_BAR").contains(data.chart())) {
+        if (category < 0 || category >= data.rawPoints().size()) {
             return;
         }
-        int count = Math.max(data.categories().size(), data.series().size());
+        List<Double> points = data.rawPoints().get(category);
+        int count = points.size();
         if (count == 0) {
             return;
         }
+        double spacing = count <= 1 ? 0 : Math.min(14, 2 * maxOffset / Math.max(1, count - 1));
+        String color = spec.style().foregroundColor();
+        for (int pointIndex = 0; pointIndex < count; pointIndex++) {
+            double value = points.get(pointIndex);
+            if (!Double.isFinite(value)) {
+                continue;
+            }
+            double offset = (pointIndex - (count - 1) / 2.0) * spacing;
+            scene.circle(centerX + offset, mapY(value, top, height, bounds), 3.2,
+                    color, "", 0, 1.0,
+                    categoryLabel(data, category) + "=" + format(value));
+        }
+    }
+
+    private static void drawSummaryBars(
+            PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
+            double left, double top, double width, double height, Bounds bounds
+    ) {
+        int categories = Math.max(1, data.categories().size());
+        if (data.series().isEmpty()) {
+            return;
+        }
+        GenericPlotData.GenericSeries means = data.series().getFirst();
+        double slot = width / categories;
+        double barRatio = data.barWidth() == null ? 2.0 / 3.0 : data.barWidth();
+        double barWidth = slot * barRatio;
+        double zeroY = mapY(0, top, height, bounds);
+        String lineColor = spec.style().foregroundColor();
+        for (int index = 0; index < means.x().size(); index++) {
+            int category = (int) Math.max(0, Math.min(categories - 1, Math.round(means.x().get(index))));
+            double mean = means.y().get(index);
+            if (!Double.isFinite(mean)) {
+                continue;
+            }
+            double error = index < means.errors().size() ? means.errors().get(index) : 0;
+            if (!Double.isFinite(error)) {
+                error = 0;
+            }
+            double barX = left + category * slot + (slot - barWidth) / 2;
+            double barTop = mapY(mean, top, height, bounds);
+            scene.rect(barX, Math.min(barTop, zeroY), barWidth, Math.max(1, Math.abs(zeroY - barTop)),
+                    color(spec, category), lineColor, 1.3, 1.0,
+                    categoryLabel(data, category) + " mean=" + format(mean));
+            double centerX = barX + barWidth / 2;
+            if (error > 0) {
+                double upper = mapY(mean + error, top, height, bounds);
+                double lower = mapY(mean - error, top, height, bounds);
+                double cap = Math.min(22, barWidth * 0.22);
+                scene.line(centerX, upper, centerX, lower, lineColor, 1.6);
+                scene.line(centerX - cap, upper, centerX + cap, upper, lineColor, 1.6);
+                scene.line(centerX - cap, lower, centerX + cap, lower, lineColor, 1.6);
+            }
+            if (category < data.rawPoints().size()) {
+                List<Double> points = data.rawPoints().get(category);
+                int count = points.size();
+                double spacing = count <= 1 ? 0 : Math.min(14, barWidth * 0.60 / Math.max(1, count - 1));
+                for (int pointIndex = 0; pointIndex < count; pointIndex++) {
+                    double value = points.get(pointIndex);
+                    if (!Double.isFinite(value)) {
+                        continue;
+                    }
+                    double offset = (pointIndex - (count - 1) / 2.0) * spacing;
+                    scene.circle(centerX + offset, mapY(value, top, height, bounds), 3.4,
+                            lineColor, "", 0, 1.0,
+                            categoryLabel(data, category) + "=" + format(value));
+                }
+            }
+        }
+        drawComparisonBrackets(scene, spec, data, left, top, height, bounds, categories, slot);
+    }
+
+    private static void drawComparisonBrackets(
+            PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
+            double left, double top, double height, Bounds bounds,
+            int categories, double slot
+    ) {
+        if (data.comparisons().isEmpty()) {
+            return;
+        }
+        int[] levels = comparisonLevels(data.comparisons(), categories);
+        double baseY = mapY(dataMaximum(data), top, height, bounds) - 14;
+        String lineColor = spec.style().foregroundColor();
+        double fontSize = spec.style().baseFontSize();
+        for (int index = 0; index < data.comparisons().size(); index++) {
+            GenericPlotData.Comparison comparison = data.comparisons().get(index);
+            int low = clampCategory(Math.min(comparison.groupA(), comparison.groupB()), categories);
+            int high = clampCategory(Math.max(comparison.groupA(), comparison.groupB()), categories);
+            double fromX = left + (low + 0.5) * slot;
+            double toX = left + (high + 0.5) * slot;
+            double y = baseY - levels[index] * 24;
+            scene.line(fromX, y, toX, y, lineColor, 1.4);
+            scene.line(fromX, y, fromX, y + 9, lineColor, 1.4);
+            scene.line(toX, y, toX, y + 9, lineColor, 1.4);
+            String label = comparison.label().isBlank() ? "ns" : comparison.label();
+            scene.text((fromX + toX) / 2, y - 6, label, lineColor, fontSize, true,
+                    SceneText.TextAnchor.CENTER, 0,
+                    categoryLabel(data, low) + " vs " + categoryLabel(data, high));
+        }
+    }
+
+    private static int[] comparisonLevels(List<GenericPlotData.Comparison> comparisons, int categories) {
+        int[] levels = new int[comparisons.size()];
+        for (int index = 0; index < comparisons.size(); index++) {
+            int low = clampCategory(Math.min(
+                    comparisons.get(index).groupA(), comparisons.get(index).groupB()), categories);
+            int high = clampCategory(Math.max(
+                    comparisons.get(index).groupA(), comparisons.get(index).groupB()), categories);
+            int level = 0;
+            boolean placed = false;
+            while (!placed) {
+                boolean overlaps = false;
+                for (int previous = 0; previous < index; previous++) {
+                    if (levels[previous] != level) {
+                        continue;
+                    }
+                    int previousLow = clampCategory(Math.min(
+                            comparisons.get(previous).groupA(), comparisons.get(previous).groupB()), categories);
+                    int previousHigh = clampCategory(Math.max(
+                            comparisons.get(previous).groupA(), comparisons.get(previous).groupB()), categories);
+                    if (!(high < previousLow || low > previousHigh)) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps) {
+                    level++;
+                } else {
+                    placed = true;
+                }
+            }
+            levels[index] = level;
+        }
+        return levels;
+    }
+
+    /**
+     * Chooses a round upper axis bound that leaves exactly enough pixel room
+     * for the significance brackets, instead of padding the data range and
+     * rounding again.
+     */
+    private static Bounds summaryAxis(GenericPlotData data, Bounds bounds, double plotHeight) {
+        double step = niceStep((bounds.maxY - bounds.minY) / 5.0);
+        double niceMin = Math.floor(bounds.minY / step + 1e-9) * step;
+        double niceMax = Math.ceil(bounds.maxY / step - 1e-9) * step;
+        if (niceMax < bounds.maxY) {
+            niceMax += step;
+        }
+        int[] levels = comparisonLevels(data.comparisons(), Math.max(1, data.categories().size()));
+        int highest = 0;
+        for (int level : levels) {
+            highest = Math.max(highest, level);
+        }
+        double neededPixels = levels.length == 0 ? 6 : 34 + 24.0 * highest;
+        double span = bounds.maxY - bounds.minY;
+        if (span > 0 && neededPixels < plotHeight) {
+            double requiredMax = bounds.minY + span / (1 - neededPixels / plotHeight);
+            double increment = step / 4;
+            double minimum = Math.ceil(requiredMax / increment - 1e-9) * increment;
+            niceMax = Math.max(niceMax, minimum);
+        }
+        return new Bounds(bounds.minX, bounds.maxX, niceMin, niceMax);
+    }
+
+    private static int clampCategory(int value, int categories) {
+        return Math.max(0, Math.min(categories - 1, value));
+    }
+
+    private static double dataMaximum(GenericPlotData data) {
+        double maximum = 0;
+        for (GenericPlotData.GenericSeries series : data.series()) {
+            for (int index = 0; index < series.y().size(); index++) {
+                double value = series.y().get(index);
+                if (!Double.isFinite(value)) {
+                    continue;
+                }
+                double error = index < series.errors().size() ? series.errors().get(index) : 0;
+                maximum = Math.max(maximum, value + (Double.isFinite(error) ? error : 0));
+            }
+        }
+        for (List<Double> points : data.rawPoints()) {
+            for (double value : points) {
+                if (Double.isFinite(value)) {
+                    maximum = Math.max(maximum, value);
+                }
+            }
+        }
+        return maximum;
+    }
+
+    private static void drawSummaryYAxis(
+            PlotSceneBuilder scene, PlotSpec spec, Bounds bounds,
+            double left, double top, double plotHeight, double fontSize
+    ) {
+        double step = niceStep((bounds.maxY - bounds.minY) / 5.0);
+        double start = Math.ceil(bounds.minY / step) * step;
+        String color = spec.style().foregroundColor();
+        for (double value = start; value <= bounds.maxY + step * 0.001; value += step) {
+            double y = mapY(value, top, plotHeight, bounds);
+            scene.line(left - 5, y, left, y, color, 1.3);
+            scene.text(left - 10, y + 4, tickLabel(value, step),
+                    color, fontSize - 1, false, SceneText.TextAnchor.RIGHT, 0, "");
+        }
+    }
+
+    private static double niceStep(double rawStep) {
+        if (!(rawStep > 0) || !Double.isFinite(rawStep)) {
+            return 1;
+        }
+        double magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+        double normalized = rawStep / magnitude;
+        double candidate;
+        if (normalized <= 1) {
+            candidate = 1;
+        } else if (normalized <= 2) {
+            candidate = 2;
+        } else if (normalized <= 2.5) {
+            candidate = 2.5;
+        } else if (normalized <= 5) {
+            candidate = 5;
+        } else {
+            candidate = 10;
+        }
+        return candidate * magnitude;
+    }
+
+    private static String tickLabel(double value, double step) {
+        if (step >= 1 && Math.rint(step) == step) {
+            return String.format(Locale.ROOT, "%.0f", value);
+        }
+        if (step >= 0.1) {
+            return String.format(Locale.ROOT, "%.1f", value);
+        }
+        return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static boolean drawCategoryLabels(
+            PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
+            double left, double top, double width, double height, double fontSize
+    ) {
+        if (!List.of("BAR", "BAR_SUMMARY", "BOX", "VIOLIN", "STACKED_BAR").contains(data.chart())) {
+            return false;
+        }
+        int count = Math.max(data.categories().size(), data.series().size());
+        if (count == 0) {
+            return false;
+        }
+        String chart = data.chart();
+        boolean prism = "BAR_SUMMARY".equals(chart) || "BOX".equals(chart) || "VIOLIN".equals(chart);
+        boolean bold = prism;
+        double labelFont = fontSize - 2;
         double slot = width / count;
+        List<String> labels = new ArrayList<>();
+        boolean rotated = false;
         for (int index = 0; index < count; index++) {
             String label = !data.categories().isEmpty() && index < data.categories().size()
                     ? data.categories().get(index)
@@ -515,16 +792,25 @@ public final class GenericPlotRenderer {
             if (label.length() > 22) {
                 label = label.substring(0, 19) + "...";
             }
-            scene.text(left + (index + 0.5) * slot, top + height + 24, label,
-                    spec.style().mutedColor(), fontSize - 2, false, SceneText.TextAnchor.CENTER, -35, "");
+            labels.add(label);
+            if (TextMetrics.width(label, bold, labelFont) > slot * 0.92) {
+                rotated = true;
+            }
         }
+        String color = prism ? spec.style().foregroundColor() : spec.style().mutedColor();
+        double labelY = top + height + (rotated ? 26 : 20);
+        for (int index = 0; index < count; index++) {
+            scene.text(left + (index + 0.5) * slot, labelY, labels.get(index),
+                    color, labelFont, bold, SceneText.TextAnchor.CENTER, rotated ? -35 : 0, "");
+        }
+        return rotated;
     }
 
     private static void drawXAxisTicks(
             PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
             double left, double top, double width, double height, double fontSize, Bounds bounds
     ) {
-        if (List.of("BAR", "STACKED_BAR", "BOX", "VIOLIN").contains(data.chart())) {
+        if (List.of("BAR", "BAR_SUMMARY", "STACKED_BAR", "BOX", "VIOLIN").contains(data.chart())) {
             return;
         }
         for (int tick = 0; tick <= 5; tick++) {
@@ -566,15 +852,31 @@ public final class GenericPlotRenderer {
 
     private static void drawAxisLabels(
             PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
-            double left, double top, double width, double height, double fontSize
+            double left, double top, double width, double height, double fontSize,
+            boolean rotatedLabels, boolean summary
     ) {
-        scene.text(left + width / 2, top + height + 68, data.xLabel(),
-                spec.style().foregroundColor(), fontSize, true, SceneText.TextAnchor.CENTER, 0, "");
-        scene.text(18, top + height / 2, data.yLabel(),
-                spec.style().foregroundColor(), fontSize, true, SceneText.TextAnchor.CENTER, -90, "");
+        double xTitleOffset = rotatedLabels ? (summary ? 82 : 68) : (summary ? 56 : 52);
+        double axisFont = summary ? fontSize + 1 : fontSize;
+        scene.text(left + width / 2, top + height + xTitleOffset, data.xLabel(),
+                spec.style().foregroundColor(), axisFont, true, SceneText.TextAnchor.CENTER, 0, "");
+        scene.text(summary ? 20 : 18, top + height / 2, data.yLabel(),
+                spec.style().foregroundColor(), axisFont, true, SceneText.TextAnchor.CENTER, -90, "");
     }
 
-    private static void drawTitle(PlotSceneBuilder scene, PlotSpec spec, double fontSize) {
+    private static void drawTitle(
+            PlotSceneBuilder scene, PlotSpec spec, double fontSize, int width, boolean centered
+    ) {
+        if (centered) {
+            if (!spec.title().isBlank()) {
+                scene.text(width / 2.0, 32, spec.title(), spec.style().foregroundColor(),
+                        fontSize + 7, true, SceneText.TextAnchor.CENTER, 0, "");
+            }
+            if (!spec.subtitle().isBlank()) {
+                scene.text(width / 2.0, 54, spec.subtitle(), spec.style().mutedColor(),
+                        fontSize - 1, false, SceneText.TextAnchor.CENTER, 0, "");
+            }
+            return;
+        }
         if (!spec.title().isBlank()) {
             scene.text(28, 34, spec.title(), spec.style().foregroundColor(), fontSize + 7, true);
         }
@@ -623,6 +925,30 @@ public final class GenericPlotRenderer {
             maxY = Math.max(maxY, 1);
         }
         if ("BAR".equals(data.chart()) || "STACKED_BAR".equals(data.chart())) {
+            minY = Math.min(0, minY);
+        }
+        if ("BAR_SUMMARY".equals(data.chart())) {
+            for (GenericPlotData.GenericSeries series : data.series()) {
+                for (int index = 0; index < series.y().size(); index++) {
+                    double value = series.y().get(index);
+                    if (!Double.isFinite(value)) {
+                        continue;
+                    }
+                    double error = index < series.errors().size() ? series.errors().get(index) : 0;
+                    if (Double.isFinite(error) && error > 0) {
+                        maxY = Math.max(maxY, value + error);
+                        minY = Math.min(minY, value - error);
+                    }
+                }
+            }
+            for (List<Double> points : data.rawPoints()) {
+                for (double value : points) {
+                    if (Double.isFinite(value)) {
+                        minY = Math.min(minY, value);
+                        maxY = Math.max(maxY, value);
+                    }
+                }
+            }
             minY = Math.min(0, minY);
         }
         return new Bounds(minX, maxX, minY, maxY);

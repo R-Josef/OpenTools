@@ -383,6 +383,7 @@ public final class GenerateToolGuides {
         explicit.put("plot.pca", List.of("expression.pca", "plot.correlation"));
         explicit.put("plot.correlation", List.of("expression.correlation", "plot.pca"));
         explicit.put("plot.bar", List.of("table.filter", "table.pivot"));
+        explicit.put("plot.bar-summary", List.of("plot.bar", "plot.box", "plot.violin"));
         explicit.put("plot.box", List.of("table.filter", "table.pivot"));
         explicit.put("plot.violin", List.of("table.filter", "table.pivot"));
         explicit.put("plot.dotplot", List.of("table.filter", "table.preview"));
@@ -626,7 +627,7 @@ public final class GenerateToolGuides {
                     treatment\t2.4
                     ```
                     """;
-            case "plot.box", "plot.violin" -> """
+            case "plot.box", "plot.violin", "plot.bar-summary" -> """
                     ```text
                     group\tvalue
                     control\t1.1
@@ -925,6 +926,7 @@ public final class GenerateToolGuides {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("hts.bam.coverage", "BEDGraph 给出每个参考位置的覆盖深度；重点检查目标区间、极端高深度、零覆盖片段和读段对重叠处理是否符合实验设计。");
         values.put("plot.bar", "每个条形对应一个类别的数值；检查类别顺序、零值/负值、数值单位，以及条形长度是否被图表范围截断。");
+        values.put("plot.bar-summary", "柱高为组均值，误差线对应当前 errorBar 设置，点表示原始重复值；显著性括号基于所选检验和校正，务必在 stats/comparisons 表中核对每个比较的 P 值，不能只读星号。");
         values.put("plot.box", "箱线图概括各组中位数、四分位数和离群值；必须结合每组样本量阅读，不能只比较箱体高度。");
         values.put("plot.circos", "环形图中每个标记对应一条序列区间；它适合总体概览，精确坐标和数量仍应回到输入表与导出数据核对。");
         values.put("bed.coverage", "结果表为每个 BED 区间给出平均覆盖深度；应结合区间长度、读段分布和目标捕获/测序策略解释。");
@@ -1026,6 +1028,7 @@ public final class GenerateToolGuides {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("hts.bam.coverage", "The BEDGraph reports covered depth at reference positions; review target intervals, extreme depth, zero-coverage stretches, and overlapping-mate handling against the experimental design.");
         values.put("plot.bar", "Each bar represents one category value; verify category order, zero or negative values, units, and whether the axis clips any bar.");
+        values.put("plot.bar-summary", "Bar height is the group mean, the error bar follows the errorBar setting, and points are raw replicates; significance brackets use the chosen test and adjustment, so verify each comparison's P value in the stats/comparisons tables instead of reading stars alone.");
         values.put("plot.box", "The box plot summarizes medians, quartiles, and outliers by group; interpret it with each group's sample size rather than comparing box height alone.");
         values.put("plot.circos", "Each mark represents a sequence interval in a circular overview; use the source table and exported data for exact coordinates and counts.");
         values.put("bed.coverage", "The table reports mean depth for each BED interval; interpret it together with interval size, read distribution, and the capture or sequencing strategy.");

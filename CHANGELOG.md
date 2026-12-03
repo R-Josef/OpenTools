@@ -4,6 +4,21 @@
 
 ### Added
 
+- New `plot.bar-summary` tool renders replicated group values as mean bars
+  with configurable error bars, individual observations, and pairwise
+  significance brackets. It computes group means, SD/SEM/95% confidence
+  intervals, Welch t or Mann-Whitney tests, and Benjamini-Hochberg or Bonferroni
+  adjustment, and writes group-summary and pairwise-comparison tables beside the
+  plot. Group bars can use distinct colors or grayscale fills, and the compact
+  default canvas, outward axis ticks, round axis limits, and unrotated short
+  category labels follow publication-figure conventions.
+- `plot.box` and `plot.violin` reuse the same grouped rendering: individual
+  observation points, pairwise significance brackets, color or grayscale
+  styling, and shared `showPoints`, `test`, `comparison`, `adjustment`,
+  `annotation`, `significance`, `onlySignificant`, and `colorMode` options.
+- The replicated-value plots accept `onlySignificant`, which draws brackets only
+  for comparisons below the significance level while the exported summary and
+  comparison tables still contain every tested pair.
 - Tools now declare named output ports. Results expose those files through an
   **Outputs** tab with the result name, file path, and an **Open** action that
   uses the system default program.

@@ -1,8 +1,8 @@
 # Visualization
 
-Visualization includes generic scatter, line, bar, stacked bar, box, and violin
-plots, plus PCA, correlation heatmap, volcano, sequence logo, gene location,
-domain, motif, circos, and eFP. Heatmap, Venn/UpSet, and gene structure are also
+Visualization includes generic scatter, line, bar, summary bar with error bars
+and significance, stacked bar, box, and violin plots, plus PCA, correlation
+heatmap, volcano, sequence logo, gene location, domain, motif, circos, and eFP. Heatmap, Venn/UpSet, and gene structure are also
 standalone tools with image and plot-model outputs.
 
 ## Cautions
@@ -13,4 +13,4 @@ standalone tools with image and plot-model outputs.
 - Clustering, maximum intersections, dimensions, and DPI have schema limits.
 - Color and threshold parameters are part of reproducibility.
 
-The in-app Docs tree exposes all 21 tools.
+The in-app Docs tree exposes all 22 tools.

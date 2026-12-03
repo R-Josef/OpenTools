@@ -4,7 +4,7 @@
 
 ## What this tool does
 
-Render grouped numeric distributions as box plots.
+Render grouped numeric distributions as box plots with individual points and significance brackets.
 
 It performs one explicit, reproducible analysis step. The run record preserves normalized parameters, input hashes, and logs; always review the source data, settings, and biological interpretation before publication.
 
@@ -44,11 +44,19 @@ treatment	2.6
 | `input` Tidy table | yes | empty | Select a complete real input file; do not submit the placeholder example path. Delimited table with group and numeric value columns. |
 | `groupColumn` Group column | no | group | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Column containing group labels. |
 | `valueColumn` Value column | no | value | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Column containing numeric values. |
+| `showPoints` Show data points | no | true | Start with the default and change it only after understanding the explanation. Overlay each replicate on its group mark. |
+| `test` Statistical test | no | WELCH_T | Prefer the default mode and switch only when the input type or analysis goal requires it. Pairwise test used for significance brackets. |
+| `comparison` Comparison set | no | TO_CONTROL | Prefer the default mode and switch only when the input type or analysis goal requires it. Compare each group with the first group, or compare all pairs. |
+| `adjustment` P-value adjustment | no | BH | Prefer the default mode and switch only when the input type or analysis goal requires it. Benjamini-Hochberg, Bonferroni, or no correction for multiple comparisons. |
+| `annotation` Significance label | no | STARS | Prefer the default mode and switch only when the input type or analysis goal requires it. Stars, exact P value, or no label above each bracket. |
+| `significance` Significance level | no | 0.05 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Threshold for stars and for counting significant comparisons. |
+| `onlySignificant` Only significant comparisons | no | false | Start with the default and change it only after understanding the explanation. Draw brackets only for comparisons below the significance level; the full comparison table is still exported. |
+| `colorMode` Color mode | no | COLOR | Prefer the default mode and switch only when the input type or analysis goal requires it. Distinct colors per group, or grayscale fills for black-and-white figures. |
 | `title` Plot title | no | OpenTools Box Plot | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Chart title. |
 | `subtitle` Plot subtitle | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Optional subtitle. |
 | `valueLabel` Value label | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Y-axis value label. |
-| `width` Image width | no | 1200 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Export width in pixels. |
-| `height` Image height | no | 800 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Export height in pixels. |
+| `width` Image width | no | 720 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Export width in pixels. |
+| `height` Image height | no | 640 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Export height in pixels. |
 | `dpi` PDF DPI | no | 144 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. PDF export resolution. |
 | `exportFormats` Export formats | no | PNG_SVG_PDF | Prefer the default mode and switch only when the input type or analysis goal requires it. Plot artifact formats. |
 | `output` Output prefix | no | empty | Leave blank to write inside the run directory; custom paths should stay in the workspace and use the correct extension. Leave blank to save in the run directory. |

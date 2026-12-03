@@ -2,6 +2,7 @@ package io.opentools.visualization.tools;
 
 import io.opentools.api.tool.CancellationToken;
 import io.opentools.api.tool.OpenTool;
+import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.ToolExecutionContext;
 import io.opentools.api.tool.ToolResult;
 import io.opentools.api.tool.ToolParameter;
@@ -14,9 +15,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ExpressionPlotToolsTest {
@@ -98,6 +102,163 @@ final class ExpressionPlotToolsTest {
         ));
         assertTrue(Files.isRegularFile(tempDir.resolve("enrichment-bar.png")));
         assertTrue(Files.isRegularFile(tempDir.resolve("enrichment-bubble.png")));
+    }
+
+    @Test
+    void rendersSummaryBarPlotWithErrorBarsPointsAndSignificance() throws Exception {
+        Path tidy = tempDir.resolve("summary.tsv");
+        Files.writeString(tidy, """
+                group	value
+                WT	12
+                WT	13
+                WT	11
+                WT	14
+                OE	22
+                OE	21
+                OE	26
+                OE	24
+                """);
+        ToolResult result = run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "exportFormats", "PNG_SVG_PDF",
+                "output", tempDir.resolve("summary-bar")
+        ));
+        assertEquals(2, result.metrics().get("groups"));
+        assertEquals(1, result.metrics().get("comparisons"));
+        assertEquals("SD", result.metrics().get("errorBar"));
+        assertTrue(Files.isRegularFile(tempDir.resolve("summary-bar.png")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("summary-bar.svg")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("summary-bar.stats.tsv")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("summary-bar.comparisons.tsv")));
+
+        List<String> summaryRows = Files.readAllLines(tempDir.resolve("summary-bar.stats.tsv"));
+        assertEquals(3, summaryRows.size());
+        String[] summaryFields = summaryRows.get(1).split("\\t");
+        assertEquals("WT", summaryFields[0]);
+        assertEquals("4", summaryFields[1]);
+        assertEquals(12.5, Double.parseDouble(summaryFields[2]), 1e-9);
+        String comparisonText = Files.readString(tempDir.resolve("summary-bar.comparisons.tsv"));
+        assertTrue(comparisonText.contains("WELCH_T"));
+        assertTrue(comparisonText.contains("adjusted_p_value"));
+        String svg = Files.readString(tempDir.resolve("summary-bar.svg"));
+        assertTrue(svg.contains("WT"));
+        assertTrue(svg.contains("***"), "significance bracket label should be rendered");
+        assertFalse(svg.contains("rotate(-35"), "short category labels stay horizontal");
+        assertTrue(svg.contains("#1F6F78"));
+        assertTrue(svg.contains("#D47A43"));
+        var image = javax.imageio.ImageIO.read(tempDir.resolve("summary-bar.png").toFile());
+        assertEquals(720, image.getWidth());
+        assertEquals(640, image.getHeight());
+        String summaryJson = Files.readString(tempDir.resolve("summary-bar.plot.json"));
+        assertTrue(summaryJson.contains("\"yLabel\" : \"value\""),
+                "value column name becomes the Y axis title");
+        assertTrue(summaryJson.contains("\"barWidth\" : 0.6666"),
+                "default gap is 50% of the bar width, so bars take two thirds of the slot");
+
+        run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "colorMode", "GRAYSCALE",
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("summary-bar-gray")
+        ));
+        String graySvg = Files.readString(tempDir.resolve("summary-bar-gray.svg"));
+        assertTrue(graySvg.contains("#CFCFCF"), "grayscale mode uses gray fills");
+
+        ToolResult plain = run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "errorBar", "NONE",
+                "test", "NONE",
+                "output", tempDir.resolve("summary-bar-plain")
+        ));
+        assertEquals(0, plain.metrics().get("comparisons"));
+
+        Path longLabels = tempDir.resolve("long-labels.tsv");
+        Files.writeString(longLabels, """
+                group	value
+                Wild type control	10
+                Wild type control	11
+                Wild type control	12
+                Overexpression line	20
+                Overexpression line	21
+                Overexpression line	22
+                Knockout mutant	13
+                Knockout mutant	14
+                Knockout mutant	15
+                Rescue construct	17
+                Rescue construct	18
+                Rescue construct	19
+                Heat stress	9
+                Heat stress	10
+                Heat stress	11
+                Cold stress	16
+                Cold stress	17
+                Cold stress	18
+                """);
+        run("plot.bar-summary", Map.of(
+                "input", longLabels,
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("summary-long")
+        ));
+        String longSvg = Files.readString(tempDir.resolve("summary-long.svg"));
+        assertTrue(longSvg.contains("rotate(-35"), "long category labels rotate");
+
+        Path single = tempDir.resolve("single-replicate.tsv");
+        Files.writeString(single, "group\tvalue\nA\t1\nB\t2\n");
+        assertThrows(OpenToolException.class, () -> run("plot.bar-summary", Map.of(
+                "input", single,
+                "output", tempDir.resolve("summary-bar-single")
+        )));
+    }
+
+    @Test
+    void reusesGroupedRenderingForBoxAndViolin() throws Exception {
+        Path tidy = tempDir.resolve("groups3.tsv");
+        Files.writeString(tidy, """
+                group	value
+                A	10
+                A	11
+                A	12
+                B	30
+                B	31
+                B	32
+                C	10.5
+                C	11
+                C	12.5
+                """);
+        for (String tool : List.of("plot.box", "plot.violin")) {
+            String name = tool.substring("plot.".length());
+            ToolResult result = run(tool, Map.of(
+                    "input", tidy,
+                    "exportFormats", "PNG_SVG",
+                    "output", tempDir.resolve(name + "-grouped")
+            ));
+            assertTrue(Files.isRegularFile(tempDir.resolve(name + "-grouped.png")));
+            String svg = Files.readString(tempDir.resolve(name + "-grouped.svg"));
+            assertTrue(svg.contains("***"), tool + " draws significance brackets");
+            assertTrue(svg.contains(">ns<"), tool + " keeps non-significant brackets by default");
+            assertTrue(svg.contains("<circle"), tool + " overlays raw observations");
+            assertEquals(2, result.metrics().get("comparisons"));
+        }
+
+        ToolResult filtered = run("plot.box", Map.of(
+                "input", tidy,
+                "onlySignificant", true,
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("box-significant")
+        ));
+        String filteredSvg = Files.readString(tempDir.resolve("box-significant.svg"));
+        assertFalse(filteredSvg.contains(">ns<"), "only significant comparisons are drawn");
+        assertEquals(1, filtered.metrics().get("annotated"));
+
+        ToolResult summaryFiltered = run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "onlySignificant", true,
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("summary-significant")
+        ));
+        assertFalse(Files.readString(tempDir.resolve("summary-significant.svg")).contains(">ns<"));
+        assertEquals(1, summaryFiltered.metrics().get("annotated"));
+        assertEquals(2, summaryFiltered.metrics().get("comparisons"));
     }
 
     @Test

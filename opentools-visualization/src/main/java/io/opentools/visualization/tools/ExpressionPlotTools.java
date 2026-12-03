@@ -3,6 +3,7 @@ package io.opentools.visualization.tools;
 import io.opentools.api.tool.AbstractOpenTool;
 import io.opentools.api.tool.OpenToolException;
 import io.opentools.api.tool.OutputArtifact;
+import io.opentools.api.tool.OutputPort;
 import io.opentools.api.tool.ParameterType;
 import io.opentools.api.tool.ResultTable;
 import io.opentools.api.tool.ToolExecutionContext;
@@ -42,7 +43,8 @@ public final class ExpressionPlotTools {
                 new PlotVolcanoTool(),
                 new PlotBoxTool(),
                 new PlotViolinTool(),
-                new PlotBarTool()
+                new PlotBarTool(),
+                new PlotBarSummaryTool()
         );
     }
 }
@@ -208,9 +210,11 @@ final class PlotBoxTool extends AbstractOpenTool {
     private static final ToolDescriptor DESCRIPTOR = PlotToolSupport.descriptor(
             "plot.box",
             "Box Plot",
-            "Render grouped numeric distributions as box plots.",
-            groupValueParameters(),
-            "OpenTools Box Plot"
+            "Render grouped numeric distributions as box plots with individual points and significance brackets.",
+            PlotToolSupport.groupDistributionParameters(),
+            "OpenTools Box Plot",
+            PlotOutputs.PORTS,
+            720, 640
     );
 
     @Override
@@ -225,15 +229,7 @@ final class PlotBoxTool extends AbstractOpenTool {
 
     @Override
     public ToolResult execute(ToolRequest request, ToolExecutionContext context) throws Exception {
-        return PlotToolSupport.groupedDistribution(this, request, context, "BOX", "box");
-    }
-
-    private static List<ToolParameter> groupValueParameters() {
-        return List.of(
-                ToolParameter.requiredFile("input", "Tidy table", "Delimited table with group and numeric value columns."),
-                ToolParameter.string("groupColumn", "Group column", "Column containing group labels.", "group"),
-                ToolParameter.string("valueColumn", "Value column", "Column containing numeric values.", "value")
-        );
+        return PlotToolSupport.groupedDistributionStyled(this, request, context, "BOX", "box");
     }
 }
 
@@ -241,13 +237,11 @@ final class PlotViolinTool extends AbstractOpenTool {
     private static final ToolDescriptor DESCRIPTOR = PlotToolSupport.descriptor(
             "plot.violin",
             "Violin Plot",
-            "Render grouped numeric distributions as violin plots.",
-            List.of(
-                    ToolParameter.requiredFile("input", "Tidy table", "Delimited table with group and numeric value columns."),
-                    ToolParameter.string("groupColumn", "Group column", "Column containing group labels.", "group"),
-                    ToolParameter.string("valueColumn", "Value column", "Column containing numeric values.", "value")
-            ),
-            "OpenTools Violin Plot"
+            "Render grouped numeric distributions as violin plots with individual points and significance brackets.",
+            PlotToolSupport.groupDistributionParameters(),
+            "OpenTools Violin Plot",
+            PlotOutputs.PORTS,
+            720, 640
     );
 
     @Override
@@ -262,7 +256,7 @@ final class PlotViolinTool extends AbstractOpenTool {
 
     @Override
     public ToolResult execute(ToolRequest request, ToolExecutionContext context) throws Exception {
-        return PlotToolSupport.groupedDistribution(this, request, context, "VIOLIN", "violin");
+        return PlotToolSupport.groupedDistributionStyled(this, request, context, "VIOLIN", "violin");
     }
 }
 
@@ -315,16 +309,66 @@ final class PlotToolSupport {
     private PlotToolSupport() {
     }
 
+    static List<ToolParameter> groupDistributionParameters() {
+        return List.of(
+                ToolParameter.requiredFile("input", "Tidy table",
+                        "Delimited table with group and numeric value columns."),
+                ToolParameter.string("groupColumn", "Group column",
+                        "Column containing group labels.", "group"),
+                ToolParameter.string("valueColumn", "Value column",
+                        "Column containing numeric values.", "value"),
+                ToolParameter.bool("showPoints", "Show data points",
+                        "Overlay each replicate on its group mark.", true),
+                GroupStatistics.enumeration("test", "Statistical test",
+                        "Pairwise test used for significance brackets.",
+                        "WELCH_T", GroupStatistics.TESTS),
+                GroupStatistics.enumeration("comparison", "Comparison set",
+                        "Which pairs to test when there are three or more groups.",
+                        "TO_CONTROL", GroupStatistics.COMPARISONS),
+                GroupStatistics.enumeration("adjustment", "P-value adjustment",
+                        "Multiple-comparison correction across tested pairs.",
+                        "BH", GroupStatistics.ADJUSTMENTS),
+                GroupStatistics.enumeration("annotation", "Significance label",
+                        "Label drawn above each significance bracket.",
+                        "STARS", GroupStatistics.ANNOTATIONS),
+                ToolParameter.decimal("significance", "Significance level",
+                        "Threshold used to assign stars and count significant comparisons.",
+                        0.05, 0.001, 0.5),
+                ToolParameter.bool("onlySignificant", "Only significant comparisons",
+                        "Draw brackets only for comparisons below the significance level.", false),
+                GroupStatistics.enumeration("colorMode", "Color mode",
+                        "Distinct colors per group, or grayscale fills for black-and-white figures.",
+                        "COLOR", GroupStatistics.COLOR_MODES)
+        );
+    }
+
     static ToolDescriptor descriptor(
             String id, String name, String description,
             List<ToolParameter> first, String defaultTitle
+    ) {
+        return descriptor(id, name, description, first, defaultTitle, PlotOutputs.PORTS, 1200, 800);
+    }
+
+    static ToolDescriptor descriptor(
+            String id, String name, String description,
+            List<ToolParameter> first, String defaultTitle, List<OutputPort> outputs
+    ) {
+        return descriptor(id, name, description, first, defaultTitle, outputs, 1200, 800);
+    }
+
+    static ToolDescriptor descriptor(
+            String id, String name, String description,
+            List<ToolParameter> first, String defaultTitle, List<OutputPort> outputs,
+            int defaultWidth, int defaultHeight
     ) {
         List<ToolParameter> parameters = new ArrayList<>(first);
         parameters.add(ToolParameter.string("title", "Plot title", "Chart title.", defaultTitle));
         parameters.add(ToolParameter.string("subtitle", "Plot subtitle", "Optional subtitle.", ""));
         parameters.add(ToolParameter.string("valueLabel", "Value label", "Y-axis value label.", ""));
-        parameters.add(ToolParameter.integer("width", "Image width", "Export width in pixels.", 1200, 320, 10000));
-        parameters.add(ToolParameter.integer("height", "Image height", "Export height in pixels.", 800, 240, 10000));
+        parameters.add(ToolParameter.integer("width", "Image width", "Export width in pixels.",
+                defaultWidth, 320, 10000));
+        parameters.add(ToolParameter.integer("height", "Image height", "Export height in pixels.",
+                defaultHeight, 240, 10000));
         parameters.add(ToolParameter.integer("dpi", "PDF DPI", "PDF export resolution.", 144, 72, 600));
         parameters.add(new ToolParameter("exportFormats", "Export formats", "Plot artifact formats.",
                 ParameterType.ENUM, false, "PNG_SVG_PDF", List.of("PNG_SVG_PDF", "PNG_SVG", "PNG"),
@@ -334,7 +378,7 @@ final class PlotToolSupport {
         return new ToolDescriptor(id, name, description, "Visualization",
                 List.of(name.toLowerCase(Locale.ROOT), id, "plot", "表达图"),
                 List.of("TSV", "CSV"), List.of("PNG", "SVG", "PDF", "JSON"),
-                "1.1.0", parameters, PlotOutputs.PORTS);
+                "1.1.0", parameters, outputs);
     }
 
     static ValidationResult validate(ToolRequest request) {
@@ -365,23 +409,10 @@ final class PlotToolSupport {
             List<List<String>> processedRows, List<String> processedHeader,
             Object... summaryArguments
     ) throws Exception {
-        Path base = PlotArtifactSupport.basePath(context, request.path("output"), defaultName);
-        PlotExport export = export(request, base);
-        PlotStyle defaults = PlotStyle.defaults();
-        PlotStyle style = new PlotStyle(defaults.backgroundColor(), defaults.foregroundColor(),
-                defaults.mutedColor(), defaults.accentColor(), defaults.missingColor(),
-                PALETTE, defaults.fontFamily(), defaults.baseFontSize(), 1.4,
-                true, false, null, null, "NONE", 1, 1);
-        PlotSpec spec = new PlotSpec("1.0", defaultName, PlotType.GENERIC,
-                title.isBlank() ? tool.descriptor().name() : title,
-                request.string("subtitle"), style, export, Map.of(), data);
-        PlotArtifactSupport.RenderedPlot rendered = PlotArtifactSupport.render(
-                tool.descriptor().id(), spec, context, base,
-                PlotArtifactSupport.lineage(tool.descriptor().id(), spec,
-                        request.path("input")));
-        List<OutputArtifact> artifacts = new ArrayList<>(rendered.artifacts());
+        RenderedBase base = renderBase(tool, request, context, data, defaultName, title);
+        List<OutputArtifact> artifacts = new ArrayList<>(base.artifacts());
         if (!processedRows.isEmpty()) {
-            Path processed = Path.of(base + ".processed.tsv");
+            Path processed = Path.of(base.path() + ".processed.tsv");
             writeProcessed(processed, processedHeader, processedRows);
             artifacts.add(new OutputArtifact(processed, "Plot source data", "text/tab-separated-values", "data"));
         }
@@ -395,28 +426,146 @@ final class PlotToolSupport {
                 )),
                 artifacts,
                 Map.of("series", data.series().size(), "chart", data.chart(),
-                        "exportFormats", export.formats())
+                        "exportFormats", base.formats())
         );
     }
 
-    static ToolResult groupedDistribution(
+    static RenderedBase renderBase(
+            AbstractOpenTool tool, ToolRequest request, ToolExecutionContext context,
+            GenericPlotData data, String defaultName, String title
+    ) throws Exception {
+        return renderBase(tool, request, context, data, defaultName, title, PALETTE, 0);
+    }
+
+    static RenderedBase renderBase(
+            AbstractOpenTool tool, ToolRequest request, ToolExecutionContext context,
+            GenericPlotData data, String defaultName, String title,
+            List<String> palette, int baseFontSize
+    ) throws Exception {
+        Path base = PlotArtifactSupport.basePath(context, request.path("output"), defaultName);
+        PlotExport export = export(request, base);
+        PlotStyle defaults = PlotStyle.defaults();
+        List<String> colors = palette == null || palette.isEmpty() ? PALETTE : palette;
+        PlotStyle style = new PlotStyle(defaults.backgroundColor(), defaults.foregroundColor(),
+                defaults.mutedColor(), defaults.accentColor(), defaults.missingColor(),
+                colors, defaults.fontFamily(),
+                baseFontSize > 0 ? baseFontSize : defaults.baseFontSize(), 1.4,
+                true, false, null, null, "NONE", 1, 1);
+        PlotSpec spec = new PlotSpec("1.0", defaultName, PlotType.GENERIC,
+                title.isBlank() ? tool.descriptor().name() : title,
+                request.string("subtitle"), style, export, Map.of(), data);
+        PlotArtifactSupport.RenderedPlot rendered = PlotArtifactSupport.render(
+                tool.descriptor().id(), spec, context, base,
+                PlotArtifactSupport.lineage(tool.descriptor().id(), spec,
+                        request.path("input")));
+        return new RenderedBase(base, export.formats(), rendered.artifacts());
+    }
+
+    record RenderedBase(Path path, List<String> formats, List<OutputArtifact> artifacts) {
+    }
+
+    static ToolResult groupedDistributionStyled(
             AbstractOpenTool tool, ToolRequest request, ToolExecutionContext context,
             String chart, String defaultName
     ) throws Exception {
         PlotTable table = readTable(request.path("input"), null);
-        int group = table.requiredColumn(request.string("groupColumn"));
-        int value = table.requiredColumn(request.string("valueColumn"));
-        Map<String, GenericPlotData.GenericSeries.Builder> byGroup = new LinkedHashMap<>();
-        for (List<String> row : table.rows()) {
-            byGroup.computeIfAbsent(cell(row, group),
-                    ignored -> new GenericPlotData.GenericSeries.Builder(cell(row, group)))
-                    .add(byGroup.size(), number(row, value));
+        int groupColumn = table.requiredColumn(request.string("groupColumn"));
+        int valueColumn = table.requiredColumn(request.string("valueColumn"));
+        Map<String, List<Double>> observations =
+                GroupStatistics.observations(table, groupColumn, valueColumn);
+        List<String> groupNames = List.copyOf(observations.keySet());
+        String testName = GroupStatistics.option(request, "test", GroupStatistics.TESTS, "WELCH_T");
+        String comparison = GroupStatistics.option(
+                request, "comparison", GroupStatistics.COMPARISONS, "TO_CONTROL");
+        String adjustment = GroupStatistics.option(
+                request, "adjustment", GroupStatistics.ADJUSTMENTS, "BH");
+        String annotation = GroupStatistics.option(
+                request, "annotation", GroupStatistics.ANNOTATIONS, "STARS");
+        String colorMode = GroupStatistics.option(
+                request, "colorMode", GroupStatistics.COLOR_MODES, "COLOR");
+        boolean onlySignificant = request.value("onlySignificant") != null
+                && request.bool("onlySignificant");
+        boolean showPoints = request.value("showPoints") == null || request.bool("showPoints");
+        double significance = request.value("significance") == null
+                ? 0.05
+                : number(request.value("significance"));
+        if (!(significance > 0 && significance < 1)) {
+            throw new OpenToolException("PLOT_SIGNIFICANCE_INVALID",
+                    "Significance level must be between 0 and 1.",
+                    "Use a value such as 0.05.");
         }
-        List<String> categories = List.copyOf(byGroup.keySet());
-        GenericPlotData data = new GenericPlotData(chart, "Group", request.string("valueLabel"),
-                categories, byGroup.values().stream().map(GenericPlotData.GenericSeries.Builder::build).toList());
-        return renderGeneric(tool, request, context, data, defaultName,
-                request.string("title"), categories);
+        List<GroupStatistics.GroupStats> summaries =
+                GroupStatistics.summarize(groupNames, observations, "NONE");
+        List<GroupStatistics.PairResult> comparisons = GroupStatistics.compare(
+                groupNames, observations, summaries, testName, comparison, adjustment, significance);
+        if (!testName.equals("NONE") && comparisons.isEmpty()) {
+            context.log("Skipped significance testing: at least two groups with two values each are required.");
+        }
+        List<GenericPlotData.Comparison> plotComparisons = GroupStatistics.annotations(
+                comparisons, annotation, onlySignificant, significance);
+        List<GenericPlotData.GenericSeries> series = new ArrayList<>();
+        List<List<Double>> rawPoints = new ArrayList<>();
+        for (int index = 0; index < groupNames.size(); index++) {
+            List<Double> values = observations.get(groupNames.get(index));
+            GenericPlotData.GenericSeries.Builder builder =
+                    new GenericPlotData.GenericSeries.Builder(groupNames.get(index));
+            for (double value : values) {
+                builder.add(index, value);
+            }
+            series.add(builder.build());
+            rawPoints.add(showPoints ? values : List.of());
+        }
+        String groupHeader = table.headers().get(groupColumn);
+        String valueHeader = table.headers().get(valueColumn);
+        String yLabel = request.string("valueLabel").isBlank()
+                ? (valueHeader == null ? "" : valueHeader)
+                : request.string("valueLabel");
+        GenericPlotData data = new GenericPlotData(chart,
+                groupHeader == null ? "" : groupHeader, yLabel, groupNames,
+                series, null, null, rawPoints, plotComparisons, null);
+        List<String> palette = colorMode.equals("GRAYSCALE")
+                ? GroupStatistics.GRAYSCALE_PALETTE : null;
+        long significant = comparisons.stream()
+                .filter(result -> result.adjustedPValue() < significance).count();
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("groups", groupNames.size());
+        metrics.put("comparisons", comparisons.size());
+        metrics.put("significant", significant);
+        metrics.put("annotated", plotComparisons.size());
+        metrics.put("test", testName);
+        metrics.put("colorMode", colorMode);
+        return renderStyled(tool, request, context, data, defaultName,
+                request.string("title"), palette, 15, metrics);
+    }
+
+    static ToolResult renderStyled(
+            AbstractOpenTool tool, ToolRequest request, ToolExecutionContext context,
+            GenericPlotData data, String defaultName, String title,
+            List<String> palette, int baseFontSize, Map<String, Object> extraMetrics
+    ) throws Exception {
+        RenderedBase base = renderBase(tool, request, context, data, defaultName, title,
+                palette, baseFontSize);
+        Map<String, Object> metrics = new LinkedHashMap<>();
+        metrics.put("series", data.series().size());
+        metrics.put("chart", data.chart());
+        metrics.put("exportFormats", base.formats());
+        if (extraMetrics != null) {
+            metrics.putAll(extraMetrics);
+        }
+        context.progress(1.0, tool.descriptor().name() + " completed");
+        List<List<String>> rows = new ArrayList<>();
+        rows.add(List.of("Series", Integer.toString(data.series().size())));
+        rows.add(List.of("Chart", data.chart()));
+        if (extraMetrics != null) {
+            for (Map.Entry<String, Object> entry : extraMetrics.entrySet()) {
+                rows.add(List.of(entry.getKey(), String.valueOf(entry.getValue())));
+            }
+        }
+        return new ToolResult(tool.descriptor().name() + " completed",
+                List.of(data.series().size()),
+                data.series().size() + " series rendered.", List.of(data.series().size()),
+                new ResultTable(List.of("Metric", "Value"), rows),
+                base.artifacts(), metrics);
     }
 
     static PlotTable readTable(Path input, String delimiter) throws Exception {
@@ -481,7 +630,7 @@ final class PlotToolSupport {
         return parameters;
     }
 
-    private static PlotExport export(ToolRequest request, Path base) {
+    static PlotExport export(ToolRequest request, Path base) {
         List<String> formats = switch (request.string("exportFormats")) {
             case "PNG_SVG" -> List.of("PNG", "SVG");
             case "PNG" -> List.of("PNG");
@@ -497,7 +646,7 @@ final class PlotToolSupport {
                 width, height, dpi, false, request.bool("overwrite"));
     }
 
-    private static void writeProcessed(Path output, List<String> header, List<List<String>> rows) throws Exception {
+    static void writeProcessed(Path output, List<String> header, List<List<String>> rows) throws Exception {
         Path parent = output.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);

@@ -1,6 +1,6 @@
 # Tool reference
 
-OpenTools `0.13.7-SNAPSHOT` registers 102 built-in tools. The in-app Docs tree lists
+OpenTools `0.13.7-SNAPSHOT` registers 103 built-in tools. The in-app Docs tree lists
 all of them. Each tool page can start with a conventional Markdown guide and
 then continues with a generated reference from the active language files and
 `ToolDescriptor`. The generated section includes:
@@ -23,7 +23,7 @@ Plugin guide path:
 META-INF/opentools/docs/<language>/tool/<Tool ID>.md
 ```
 
-All 102 built-in tools ship with English and Chinese guides. Guides are discovered
+All 103 built-in tools ship with English and Chinese guides. Guides are discovered
 automatically and no documentation registration API is required. Without a
 guide, only the generated reference is shown.
 
@@ -37,7 +37,7 @@ guide, only the generated reference is shown.
 | Alignment and phylogeny | [Alignment / Phylogeny / Comparative genomics](categories/alignment-phylogeny.md) | 18 |
 | Expression and enrichment | [Expression / Enrichment](categories/expression-enrichment.md) | 8 |
 | HTS | [HTS](categories/hts.md) | 6 |
-| Visualization | [Visualization](categories/visualization.md) | 21 |
+| Visualization | [Visualization](categories/visualization.md) | 22 |
 | Plugin | [Plugin tools](categories/plugin.md) | bundled |
 
 Inspect tools from the terminal with:
@@ -48,4 +48,4 @@ OpenToolsCLI.exe tools describe <tool-id> --schema
 ```
 
 Plugin-provided tools and their discovered guides appear at runtime but do not
-count toward the 102 built-in baseline.
+count toward the 103 built-in baseline.
