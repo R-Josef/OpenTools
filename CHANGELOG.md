@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.7-SNAPSHOT
+## 0.13.8-SNAPSHOT
 
 ### Added
 
@@ -19,6 +19,11 @@
 - The replicated-value plots accept `onlySignificant`, which draws brackets only
   for comparisons below the significance level while the exported summary and
   comparison tables still contain every tested pair.
+
+## 0.13.7-SNAPSHOT
+
+### Added
+
 - Tools now declare named output ports. Results expose those files through an
   **Outputs** tab with the result name, file path, and an **Open** action that
   uses the system default program.
