@@ -338,7 +338,11 @@ final class PlotToolSupport {
                         "Draw brackets only for comparisons below the significance level.", false),
                 GroupStatistics.enumeration("colorMode", "Color mode",
                         "Distinct colors per group, or grayscale fills for black-and-white figures.",
-                        "COLOR", GroupStatistics.COLOR_MODES)
+                        "COLOR", GroupStatistics.COLOR_MODES),
+                ToolParameter.bool("showXAxisTitle", "Show X axis title",
+                        "Draw the X axis title; a blank title uses the group column name.", true),
+                ToolParameter.string("xLabel", "X axis title",
+                        "Leave blank to use the group column name.", "")
         );
     }
 
@@ -517,11 +521,16 @@ final class PlotToolSupport {
         }
         String groupHeader = table.headers().get(groupColumn);
         String valueHeader = table.headers().get(valueColumn);
+        boolean showXAxisTitle = request.value("showXAxisTitle") == null
+                || request.bool("showXAxisTitle");
+        String xTitle = request.string("xLabel").isBlank()
+                ? (groupHeader == null ? "" : groupHeader)
+                : request.string("xLabel");
         String yLabel = request.string("valueLabel").isBlank()
                 ? (valueHeader == null ? "" : valueHeader)
                 : request.string("valueLabel");
         GenericPlotData data = new GenericPlotData(chart,
-                groupHeader == null ? "" : groupHeader, yLabel, groupNames,
+                showXAxisTitle ? xTitle : "", yLabel, groupNames,
                 series, null, null, rawPoints, plotComparisons, null);
         List<String> palette = colorMode.equals("GRAYSCALE")
                 ? GroupStatistics.GRAYSCALE_PALETTE : null;

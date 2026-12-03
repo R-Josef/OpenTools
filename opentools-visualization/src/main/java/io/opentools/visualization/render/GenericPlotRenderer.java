@@ -41,8 +41,9 @@ public final class GenericPlotRenderer {
         double left = prism ? 78 : 82;
         double right = prism ? 30 : 32;
         double top = spec.title().isBlank() ? (prism ? 42 : 38) : (prism ? 86 : 88);
-        double bottom = prism ? 96 : 82;
         double plotWidth = width - left - right;
+        CategoryLabels categoryLabels = categoryLabels(spec, data, fontSize, plotWidth);
+        double bottom = Math.max(prism ? 96 : 82, categoryLabels.bottomInset());
         double plotHeight = height - top - bottom;
 
         Bounds bounds = bounds(data);
@@ -86,8 +87,9 @@ public final class GenericPlotRenderer {
                     bracketCategories, plotWidth / bracketCategories);
         }
         drawXAxisTicks(scene, spec, data, left, top, plotWidth, plotHeight, fontSize, bounds);
-        boolean rotatedLabels = drawCategoryLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize);
-        drawAxisLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize, rotatedLabels, prism);
+        drawCategoryLabels(scene, spec, data, left, top, plotWidth, plotHeight, categoryLabels);
+        drawAxisLabels(scene, spec, data, left, top, plotWidth, plotHeight, fontSize,
+                categoryLabels, prism);
         if (!prism) {
             drawLegend(scene, spec, data, left, top, plotWidth, fontSize);
         }
@@ -767,43 +769,122 @@ public final class GenericPlotRenderer {
         return String.format(Locale.ROOT, "%.2f", value);
     }
 
-    private static boolean drawCategoryLabels(
-            PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
-            double left, double top, double width, double height, double fontSize
+    private static final double LABEL_ROTATION = 35;
+
+    /**
+     * Category-axis labels are shown in full when they fit in a slot and
+     * rotated and wrapped when they do not. The bottom inset grows with the
+     * rotated label block so long names are never clipped by the canvas.
+     */
+    private record CategoryLabels(
+            List<List<String>> labels,
+            boolean rotated,
+            double font,
+            boolean bold,
+            double bottomInset,
+            double axisTitleOffset
+    ) {
+        boolean empty() {
+            return labels.isEmpty();
+        }
+    }
+
+    private static CategoryLabels categoryLabels(
+            PlotSpec spec, GenericPlotData data, double fontSize, double plotWidth
     ) {
         if (!List.of("BAR", "BAR_SUMMARY", "BOX", "VIOLIN", "STACKED_BAR").contains(data.chart())) {
-            return false;
+            return new CategoryLabels(List.of(), false, fontSize - 2, false, 0, 0);
         }
         int count = Math.max(data.categories().size(), data.series().size());
         if (count == 0) {
-            return false;
+            return new CategoryLabels(List.of(), false, fontSize - 2, false, 0, 0);
         }
         String chart = data.chart();
         boolean prism = "BAR_SUMMARY".equals(chart) || "BOX".equals(chart) || "VIOLIN".equals(chart);
         boolean bold = prism;
         double labelFont = fontSize - 2;
-        double slot = width / count;
-        List<String> labels = new ArrayList<>();
+        double slot = plotWidth / count;
+        List<String> rawLabels = new ArrayList<>();
         boolean rotated = false;
         for (int index = 0; index < count; index++) {
             String label = !data.categories().isEmpty() && index < data.categories().size()
                     ? data.categories().get(index)
                     : data.series().size() > index ? data.series().get(index).name() : Integer.toString(index + 1);
-            if (label.length() > 22) {
-                label = label.substring(0, 19) + "...";
+            if (label.length() > 120) {
+                label = label.substring(0, 117) + "...";
             }
-            labels.add(label);
+            rawLabels.add(label);
             if (TextMetrics.width(label, bold, labelFont) > slot * 0.92) {
                 rotated = true;
             }
         }
-        String color = prism ? spec.style().foregroundColor() : spec.style().mutedColor();
-        double labelY = top + height + (rotated ? 26 : 20);
-        for (int index = 0; index < count; index++) {
-            scene.text(left + (index + 0.5) * slot, labelY, labels.get(index),
-                    color, labelFont, bold, SceneText.TextAnchor.CENTER, rotated ? -35 : 0, "");
+        double lineHeight = labelFont * 1.2;
+        double sin = Math.sin(Math.toRadians(LABEL_ROTATION));
+        double cos = Math.cos(Math.toRadians(LABEL_ROTATION));
+        double wrapWidth = Math.min(150, Math.max(90, slot));
+        List<List<String>> labels = new ArrayList<>();
+        double maxLineWidth = 0;
+        int maxLines = 0;
+        for (String label : rawLabels) {
+            List<String> lines;
+            if (rotated) {
+                lines = new ArrayList<>(TextMetrics.wrap(label, wrapWidth, labelFont));
+                if (lines.size() > 4) {
+                    lines = new ArrayList<>(lines.subList(0, 4));
+                    lines.set(3, lines.get(3) + "...");
+                }
+            } else {
+                lines = List.of(label);
+            }
+            labels.add(List.copyOf(lines));
+            maxLines = Math.max(maxLines, lines.size());
+            for (String line : lines) {
+                maxLineWidth = Math.max(maxLineWidth, TextMetrics.width(line, bold, labelFont));
+            }
         }
-        return rotated;
+        if (!rotated) {
+            double axisTitleOffset = 20 + labelFont + (data.xLabel().isBlank() ? 6 : 40);
+            double inset = axisTitleOffset + (data.xLabel().isBlank() ? 6 : labelFont + 8);
+            return new CategoryLabels(labels, false, labelFont, bold, inset, axisTitleOffset);
+        }
+        double vertical = maxLineWidth * sin + (maxLines - 1) * lineHeight * cos + labelFont * 0.3;
+        double axisTitleOffset = 22 + vertical + (data.xLabel().isBlank() ? 8 : 40);
+        double inset = axisTitleOffset + (data.xLabel().isBlank() ? 8 : labelFont + 8);
+        return new CategoryLabels(labels, true, labelFont, bold,
+                Math.min(inset, 320), axisTitleOffset);
+    }
+
+    private static void drawCategoryLabels(
+            PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
+            double left, double top, double width, double height, CategoryLabels layout
+    ) {
+        if (layout.empty()) {
+            return;
+        }
+        int count = layout.labels().size();
+        double slot = width / count;
+        boolean prism = "BAR_SUMMARY".equals(data.chart()) || "BOX".equals(data.chart())
+                || "VIOLIN".equals(data.chart());
+        String color = prism ? spec.style().foregroundColor() : spec.style().mutedColor();
+        double lineHeight = layout.font() * 1.2;
+        double sin = Math.sin(Math.toRadians(LABEL_ROTATION));
+        double cos = Math.cos(Math.toRadians(LABEL_ROTATION));
+        for (int index = 0; index < count; index++) {
+            double centerX = left + (index + 0.5) * slot;
+            List<String> lines = layout.labels().get(index);
+            if (!layout.rotated()) {
+                scene.text(centerX, top + height + 20, lines.getFirst(),
+                        color, layout.font(), layout.bold(), SceneText.TextAnchor.CENTER, 0, "");
+                continue;
+            }
+            for (int line = 0; line < lines.size(); line++) {
+                double dx = line * lineHeight * sin;
+                double dy = line * lineHeight * cos;
+                scene.text(centerX + dx, top + height + 18 + dy, lines.get(line),
+                        color, layout.font(), layout.bold(),
+                        SceneText.TextAnchor.RIGHT, -LABEL_ROTATION, "");
+            }
+        }
     }
 
     private static void drawXAxisTicks(
@@ -853,13 +934,13 @@ public final class GenericPlotRenderer {
     private static void drawAxisLabels(
             PlotSceneBuilder scene, PlotSpec spec, GenericPlotData data,
             double left, double top, double width, double height, double fontSize,
-            boolean rotatedLabels, boolean summary
+            CategoryLabels layout, boolean prism
     ) {
-        double xTitleOffset = rotatedLabels ? (summary ? 82 : 68) : (summary ? 56 : 52);
-        double axisFont = summary ? fontSize + 1 : fontSize;
+        double axisFont = prism ? fontSize + 1 : fontSize;
+        double xTitleOffset = layout.empty() ? (prism ? 56 : 52) : layout.axisTitleOffset();
         scene.text(left + width / 2, top + height + xTitleOffset, data.xLabel(),
                 spec.style().foregroundColor(), axisFont, true, SceneText.TextAnchor.CENTER, 0, "");
-        scene.text(summary ? 20 : 18, top + height / 2, data.yLabel(),
+        scene.text(prism ? 20 : 18, top + height / 2, data.yLabel(),
                 spec.style().foregroundColor(), axisFont, true, SceneText.TextAnchor.CENTER, -90, "");
     }
 

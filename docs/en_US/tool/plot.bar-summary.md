@@ -54,6 +54,8 @@ treatment	2.6
 | `onlySignificant` Only significant comparisons | no | false | Start with the default and change it only after understanding the explanation. Draw brackets only for comparisons below the significance level; the stats/comparisons tables still keep every comparison. |
 | `colorMode` Color mode | no | COLOR | Prefer the default mode and switch only when the input type or analysis goal requires it. Distinct colors per group, or grayscale fills for black-and-white figures. |
 | `barGap` Bar gap | no | 50 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Gap between adjacent bars as a percentage of the bar width; 50% means half a bar width, and the bar is sized to fit the category slot. |
+| `showXAxisTitle` Show X axis title | no | true | Start with the default and change it only after understanding the explanation. Draw the X axis title; a blank title uses the group column name. |
+| `xLabel` X axis title | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Leave blank to use the group column name. |
 | `title` Plot title | no | OpenTools Summary Bar Plot | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Chart title. |
 | `subtitle` Plot subtitle | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Optional subtitle. |
 | `valueLabel` Value label | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Y-axis value label. |

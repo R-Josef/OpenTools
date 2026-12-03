@@ -590,6 +590,10 @@ final class ResultInspectorPanel extends JPanel {
         if (path == null) {
             return;
         }
+        if (Files.isDirectory(path)) {
+            openWithDesktop(path);
+            return;
+        }
         if (!Files.isRegularFile(path)) {
             JOptionPane.showMessageDialog(
                     this,

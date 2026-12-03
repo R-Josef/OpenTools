@@ -262,6 +262,57 @@ final class ExpressionPlotToolsTest {
     }
 
     @Test
+    void controlsXAxisTitleAndShowsLongLabelsInFull() throws Exception {
+        Path tidy = tempDir.resolve("axis-long.tsv");
+        Files.writeString(tidy, """
+                group	value
+                35S::empty + proAsa5G03190::LUC	0.038
+                35S::empty + proAsa5G03190::LUC	0.033
+                35S::empty + proAsa5G03190::LUC	0.040
+                35S::Asa2G03034 + proAsa5G03190::LUC	0.034
+                35S::Asa2G03034 + proAsa5G03190::LUC	0.032
+                35S::Asa2G03034 + proAsa5G03190::LUC	0.044
+                35S::Asa3G03410 + proAsa5G03190::LUC	0.056
+                35S::Asa3G03410 + proAsa5G03190::LUC	0.041
+                35S::Asa3G03410 + proAsa5G03190::LUC	0.060
+                """);
+        run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("axis-default")
+        ));
+        String defaultSvg = Files.readString(tempDir.resolve("axis-default.svg"));
+        assertTrue(defaultSvg.contains(">group<"), "blank X title falls back to the column name");
+        assertTrue(defaultSvg.contains("rotate(-35"), "long labels are rotated");
+        assertTrue(defaultSvg.contains("35S::empty"), "long labels keep their text");
+        assertFalse(defaultSvg.contains("35S::empty + proAs..."), "labels are not truncated");
+
+        run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "xLabel", "Treatment",
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("axis-custom")
+        ));
+        assertTrue(Files.readString(tempDir.resolve("axis-custom.svg")).contains(">Treatment<"));
+
+        run("plot.bar-summary", Map.of(
+                "input", tidy,
+                "showXAxisTitle", false,
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("axis-hidden")
+        ));
+        assertFalse(Files.readString(tempDir.resolve("axis-hidden.svg")).contains(">group<"),
+                "X axis title can be hidden");
+
+        run("plot.box", Map.of(
+                "input", tidy,
+                "exportFormats", "PNG_SVG",
+                "output", tempDir.resolve("axis-box")
+        ));
+        assertTrue(Files.readString(tempDir.resolve("axis-box.svg")).contains("rotate(-35"));
+    }
+
+    @Test
     void rendersTreeCollinearityAndDotPlot() throws Exception {
         Path tree = tempDir.resolve("tree.nwk");
         Files.writeString(tree, "((A:1,B:1):1,C:2)Root;\n");

@@ -53,8 +53,11 @@ import java.nio.file.Path;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -271,8 +274,13 @@ final class ToolFormPanel extends JPanel {
             chooser.setMultiSelectionEnabled(true);
             chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
             chooser.setAcceptAllFileFilterUsed(true);
-            chooser.addChoosableFileFilter(new FileNameExtensionFilter(
-                    "AB1 / FASTQ / FASTA", "ab1", "fastq", "fq", "fa", "fasta", "seq"));
+            if (tool != null) {
+                FileNameExtensionFilter preferred = preferredFileFilter(tool);
+                if (preferred != null) {
+                    chooser.addChoosableFileFilter(preferred);
+                }
+            }
+            chooser.setFileFilter(chooser.getAcceptAllFileFilter());
             if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
                 selected.clear();
                 for (java.io.File file : chooser.getSelectedFiles()) {
@@ -400,12 +408,69 @@ final class ToolFormPanel extends JPanel {
         valueReaders.put(parameter.id(), field::getText);
     }
 
+    private static final Map<String, List<String>> INPUT_EXTENSIONS = Map.ofEntries(
+            Map.entry("TSV", List.of("tsv", "tab", "txt")),
+            Map.entry("CSV", List.of("csv")),
+            Map.entry("FASTA", List.of("fa", "fasta", "fna", "ffn", "faa", "fa.gz", "fasta.gz")),
+            Map.entry("FASTQ", List.of("fq", "fastq", "fq.gz", "fastq.gz")),
+            Map.entry("GFF3", List.of("gff3", "gff")),
+            Map.entry("GFF", List.of("gff", "gff3")),
+            Map.entry("GTF", List.of("gtf")),
+            Map.entry("BED", List.of("bed")),
+            Map.entry("VCF", List.of("vcf", "vcf.gz")),
+            Map.entry("BCF", List.of("bcf")),
+            Map.entry("SAM", List.of("sam")),
+            Map.entry("BAM", List.of("bam")),
+            Map.entry("CRAM", List.of("cram")),
+            Map.entry("AB1", List.of("ab1")),
+            Map.entry("NEWICK", List.of("nwk", "newick", "tree")),
+            Map.entry("TEXT", List.of("txt")),
+            Map.entry("JSON", List.of("json")),
+            Map.entry("GMT", List.of("gmt")),
+            Map.entry("HMM", List.of("hmm")),
+            Map.entry("STO", List.of("sto")),
+            Map.entry("PAF", List.of("paf")),
+            Map.entry("BED.GZ", List.of("bed.gz")),
+            Map.entry("GFF3.GZ", List.of("gff3.gz")),
+            Map.entry("GTF.GZ", List.of("gtf.gz")),
+            Map.entry("TSV.GZ", List.of("tsv.gz"))
+    );
+
+    /**
+     * Builds an optional file filter from the tool's declared input formats.
+     * The chooser still defaults to "All files".
+     */
+    private FileNameExtensionFilter preferredFileFilter(ToolDescriptor descriptor) {
+        Set<String> extensions = new LinkedHashSet<>();
+        for (String format : descriptor.inputFormats()) {
+            for (String token : format.toUpperCase(Locale.ROOT).split("[^A-Z0-9.]+")) {
+                extensions.addAll(INPUT_EXTENSIONS.getOrDefault(token, List.of()));
+            }
+        }
+        if (extensions.isEmpty()) {
+            return null;
+        }
+        List<String> values = new ArrayList<>(extensions);
+        String joined = values.stream()
+                .map(value -> "*." + value)
+                .reduce((left, right) -> left + ", " + right)
+                .orElse("");
+        return new FileNameExtensionFilter(
+                language.text("form.input_files_filter", "Supported input files ({0})", joined),
+                values.toArray(String[]::new));
+    }
+
     private void chooseFile(JTextField field, boolean save) {
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter(
-                language.text("form.sequence_filter", "Sequence and text files"),
-                "fa", "fasta", "fna", "txt", "tsv", "gz"
-        ));
+        chooser.setAcceptAllFileFilterUsed(true);
+        if (!save && tool != null) {
+            FileNameExtensionFilter preferred = preferredFileFilter(tool);
+            if (preferred != null) {
+                chooser.addChoosableFileFilter(preferred);
+            }
+        }
+        // All files stays the default so unrelated formats are never hidden.
+        chooser.setFileFilter(chooser.getAcceptAllFileFilter());
         int result = save ? chooser.showSaveDialog(this) : chooser.showOpenDialog(this);
         if (result == JFileChooser.APPROVE_OPTION) {
             field.setText(chooser.getSelectedFile().getAbsolutePath());

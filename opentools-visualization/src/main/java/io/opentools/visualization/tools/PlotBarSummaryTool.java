@@ -62,7 +62,11 @@ final class PlotBarSummaryTool extends AbstractOpenTool {
                             "COLOR", GroupStatistics.COLOR_MODES),
                     ToolParameter.integer("barGap", "Bar gap",
                             "Gap between adjacent bars as a percentage of the bar width; the bar fills the rest of the category slot.",
-                            50, 0, 200)
+                            50, 0, 200),
+                    ToolParameter.bool("showXAxisTitle", "Show X axis title",
+                            "Draw the X axis title; a blank title uses the group column name.", true),
+                    ToolParameter.string("xLabel", "X axis title",
+                            "Leave blank to use the group column name.", "")
             ),
             "OpenTools Summary Bar Plot",
             PlotOutputs.with(OutputPort.optional("comparisons", "Pairwise comparisons",
@@ -148,11 +152,16 @@ final class PlotBarSummaryTool extends AbstractOpenTool {
                 xs, means, List.of(), errors);
         String groupHeader = table.headers().get(groupColumn);
         String valueHeader = table.headers().get(valueColumn);
+        boolean showXAxisTitle = request.value("showXAxisTitle") == null
+                || request.bool("showXAxisTitle");
+        String xTitle = request.string("xLabel").isBlank()
+                ? (groupHeader == null ? "" : groupHeader)
+                : request.string("xLabel");
         String yLabel = request.string("valueLabel").isBlank()
                 ? (valueHeader == null ? "" : valueHeader)
                 : request.string("valueLabel");
         GenericPlotData data = new GenericPlotData("BAR_SUMMARY",
-                groupHeader == null ? "" : groupHeader, yLabel, groupNames,
+                showXAxisTitle ? xTitle : "", yLabel, groupNames,
                 List.of(meanSeries), null, null, rawPoints, plotComparisons, barWidthRatio);
         List<String> palette = colorMode.equals("GRAYSCALE")
                 ? GroupStatistics.GRAYSCALE_PALETTE : null;

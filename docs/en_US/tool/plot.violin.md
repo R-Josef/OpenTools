@@ -52,6 +52,8 @@ treatment	2.6
 | `significance` Significance level | no | 0.05 | Start from the default; document why a threshold changes and relate it to input scale or the statistical goal. Threshold for stars and for counting significant comparisons. |
 | `onlySignificant` Only significant comparisons | no | false | Start with the default and change it only after understanding the explanation. Draw brackets only for comparisons below the significance level; the full comparison table is still exported. |
 | `colorMode` Color mode | no | COLOR | Prefer the default mode and switch only when the input type or analysis goal requires it. Distinct colors per group, or grayscale fills for black-and-white figures. |
+| `showXAxisTitle` Show X axis title | no | true | Start with the default and change it only after understanding the explanation. Draw the X axis title; a blank title uses the group column name. |
+| `xLabel` X axis title | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Leave blank to use the group column name. |
 | `title` Plot title | no | OpenTools Violin Plot | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Chart title. |
 | `subtitle` Plot subtitle | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Optional subtitle. |
 | `valueLabel` Value label | no | empty string | Leave optional values blank first; when provided, keep IDs, column names, or syntax consistent with the input. Y-axis value label. |
